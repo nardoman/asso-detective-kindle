@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Engine unit tests: loads tools/harness.html (engine + registry) in headless
-Chrome over CDP, loads the UI languages, the shared art manifest and the
-fixture pack tools/fixtures/mini/, then evaluates engine calls directly.
+Chrome over CDP, loads the UI languages, the shared art manifest, the
+fixture pack tools/fixtures/mini/ and the core pack (case 1 smoke checks),
+then evaluates engine calls directly.
 
 Usage: test_engine.py [--scratch DIR]
 Prints one 'PASS <name>' or 'FAIL <name>: <detail>' line per check and exits 1
@@ -23,7 +24,8 @@ HARNESS = os.path.join(HERE, "harness.html")
 INDEX = {
     "langs": ["../package/app/lang/en.js", "../package/app/lang/it.js"],
     "art": ["../package/app/art/art.js"],
-    "packs": [{"dir": "fixtures/mini/", "files": ["pack.js", "art.js", "text.en.js", "text.it.js"]}],
+    "packs": [{"dir": "fixtures/mini/", "files": ["pack.js", "art.js", "text.en.js", "text.it.js"]},
+              {"dir": "../package/app/packs/core/", "files": ["pack.js", "art.js", "text.en.js", "text.it.js"]}],
 }
 
 # The design's UI string keys (design.md, "lang/<code>.js").
@@ -314,6 +316,23 @@ CHECKS = [
         if (r.state !== before || before.mode !== 'investigate') return 'state changed';
         if (msgs.length !== 1 || msgs[0].indexOf('script loop in loop_a') !== 0) return JSON.stringify(msgs);
         return true;"""),
+    # Smoke checks on the real case 1 (package/app/packs/core/).
+    ("c1: validateCase null after finalize", r"""
+        var c = ACEDET.getCase('core', 'c1');
+        if (!c) return 'core/c1 not registered';
+        var err = ACEDET.engine.validateCase(c, ACEDET.artLookup('core'));
+        return err === null ? true : err;"""),
+    ("c1: available in en and it", r"""
+        var langs = ACEDET.available('core', 'c1').slice().sort();
+        if (!T.eq(langs, ['en', 'it'])) return JSON.stringify(langs) + ' missing it: ' + JSON.stringify(ACEDET.missingText('core', 'it', ACEDET.getCase('core', 'c1')));
+        return true;"""),
+    ("c1: newGame shows pro_1", r"""
+        var c = ACEDET.getCase('core', 'c1'), E = ACEDET.engine;
+        var s = E.newGame('core', c, ACEDET.packs.core.version), v = s && E.view(c, s);
+        if (!v || v.kind !== 'say' || v.t !== 'pro_1' || v.who !== null) return JSON.stringify(v);
+        return true;"""),
+    ("c1: ACEDET.messages empty", r"""
+        return ACEDET.messages.length ? JSON.stringify(ACEDET.messages) : true;"""),
 ]
 
 
