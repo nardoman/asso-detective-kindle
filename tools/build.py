@@ -60,6 +60,7 @@ SUFFIX = ");\n"
 
 DIR_RX = re.compile(r"^[A-Za-z0-9_-]+$")
 FILE_RX = re.compile(r"^[A-Za-z0-9._-]+$")
+ART_FILE_RX = re.compile(r"^[A-Za-z0-9._@-]+$")  # art PNGs are <name>@<scale>.png (launch.sh valid_art)
 
 
 def build_index(app_dir=APP):
@@ -425,7 +426,7 @@ def cmd_pack(args):
             return 1
     art_dir = os.path.join(src, "art")
     pngs = sorted(nm for nm in os.listdir(art_dir)
-                  if nm.endswith(".png") and FILE_RX.match(nm) and os.path.isfile(os.path.join(art_dir, nm))) \
+                  if nm.endswith(".png") and ART_FILE_RX.match(nm) and os.path.isfile(os.path.join(art_dir, nm))) \
         if os.path.isdir(art_dir) else []
     manifest = {"manifest_version": 2, "id": "acedetective-pack-" + pid,
                 "name": "Ace Detective pack: " + name,

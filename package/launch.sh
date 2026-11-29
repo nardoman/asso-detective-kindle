@@ -80,6 +80,14 @@ valid_file() {
     return 0
 }
 
+# Art file names (<name>@<scale>.png): letters, digits, ., _, - and @ only.
+valid_art() {
+    case "$1" in
+        ""|*[!A-Za-z0-9._@-]*) return 1 ;;
+    esac
+    return 0
+}
+
 # add_pack <source dir> <destination name>: copies the .js files of a pack dir
 # and the valid-named PNGs of its art/ folder.
 add_pack() {
@@ -95,7 +103,7 @@ add_pack() {
     for f in "$1"/art/*.png; do
         [ -f "$f" ] || continue
         n=$(basename "$f")
-        valid_file "$n" || continue
+        valid_art "$n" || continue
         mkdir -p "$dst/art" || return 0
         cp "$f" "$dst/art/$n"
     done
