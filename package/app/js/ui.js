@@ -1,0 +1,997 @@
+/*
+ * Ace Detective UI: title, language and game screens. ES5 only (Kindle
+ * Mesquite, WebKit 533): DOM through getElementById/innerHTML, one click
+ * handler with data-act delegation, no scrolling (long text and lists are
+ * paginated). Every visible word comes from the language strings or the
+ * pack text. Art is drawn at an integer scale with CSS size = natural/dpr,
+ * so every art pixel maps to a whole block of device pixels.
+ */
+(function (root) {
+  var A = root.ACEDET = root.ACEDET || {};
+  var doc = root.document;
+  var VERSION = '1.0.0';   /* shown on the title screen; build.py checks it against manifest.json */
+  A.version = VERSION;
+  var PFX = 'acedet.v1.';
+  var BLACK_MS = 150;      /* black frame before and after a still */
+  var SCENE_W = 150, SCENE_H = 100, STILL_W = 150, STILL_H = 200, CRED_MAX = 5;
+  var lang = null;         /* current language code */
+  var S = {};              /* current strings */
+  var L = null;            /* current layout */
+  var screen = null;       /* name of the current screen */
+  var back = null;         /* re-renders the screen before the language screen */
+  var cur = null;          /* {pid, cid, c, st, T}: the case being played */
+  var ui = null;           /* view-local state: sub screen, list page, examine mode */
+  var notice = null;       /* string key of a one-time system block (savedLost) */
+  var sayPages = null;     /* {key, pages, i}: pages of the current text block */
+  var stillKey = null;     /* the still whose black frame has been shown */
+  var titleSel = null;     /* {pid, cid, armed}: the case row showing Continue / New game */
+  var busy = false;        /* true during a black frame: taps are ignored */
+  var smallLogged = false;
+
+  function own(o, k) { return o !== null && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k); }
+  function isArray(x) { return Object.prototype.toString.call(x) === '[object Array]'; }
+  function isObj(x) { return x !== null && typeof x === 'object' && !isArray(x); }
+  function $(id) { return doc.getElementById(id); }
+  function log(m) { if (A.log) A.log(m); }
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function fmt(s, map) {
+    return String(s).replace(/\{(\w+)\}/g, function (m, k) { return own(map, k) ? String(map[k]) : m; });
+  }
+
+  function indexOf(a, x) {
+    for (var i = 0; i < a.length; i++) if (a[i] === x) return i;
+    return -1;
+  }
+
+  /* ---------- storage (localStorage, every access guarded) ---------- */
+
+  function getItem(k) {
+    try { return root.localStorage ? root.localStorage.getItem(PFX + k) : null; } catch (e) { return null; }
+  }
+  function setItem(k, v) {
+    try { if (root.localStorage) root.localStorage.setItem(PFX + k, v); } catch (e) { log('storage write failed: ' + e); }
+  }
+  function removeItem(k) {
+    try { if (root.localStorage) root.localStorage.removeItem(PFX + k); } catch (e) { log('storage write failed: ' + e); }
+  }
+  function getJson(k) {
+    var v = getItem(k);
+    if (v === null || v === undefined) return null;
+    try { return JSON.parse(v); } catch (e) { return null; }
+  }
+  function setJson(k, o) { setItem(k, JSON.stringify(o)); }
+
+  /* ---------- language ---------- */
+
+  function pickLang() {
+    var st = getItem('lang'), nl = '';
+    if (st && own(A.langs, st)) return st;
+    try { nl = String((root.navigator && (root.navigator.language || root.navigator.userLanguage)) || ''); } catch (e) {}
+    nl = nl.toLowerCase().split('-')[0].split('_')[0];
+    if (nl && own(A.langs, nl)) return nl;
+    if (own(A.langs, 'en')) return 'en';
+    return A.langOrder.length ? A.langOrder[0] : null;
+  }
+
+  function setLang(code) {
+    lang = code;
+    S = code && own(A.langs, code) ? A.langs[code].strings : {};
+    try { doc.documentElement.setAttribute('lang', code || ''); } catch (e) {}
+  }
+
+  /* The chromebar title; every configureChrome call is guarded. */
+  function chrome() {
+    try {
+      if (root.kindle && root.kindle.messaging) {
+        root.kindle.messaging.sendMessage('com.lab126.chromebar', 'configureChrome', {
+          appId: 'com.nardoman.acedetective',
+          topNavBar: {
+            template: 'title',
+            title: S.appTitle || 'Ace Detective',
+            buttons: [
+              { id: 'KPP_MORE', state: 'enabled', handling: 'system' },
+              { id: 'KPP_CLOSE', state: 'enabled', handling: 'system' }
+            ]
+          }
+        });
+      }
+    } catch (e) {}
+  }
+
+  /* ---------- layout ---------- */
+
+  function artScales() {
+    var s = A.art && isArray(A.art.scales) && A.art.scales.length ? A.art.scales.slice(0) : [2, 3, 4, 5, 6, 7, 8];
+    s.sort(function (a, b) { return a - b; });
+    return s;
+  }
+
+  function largest(scales, ok) {
+    var best = null, i;
+    for (i = 0; i < scales.length; i++) if (ok(scales[i])) best = scales[i];
+    return best;
+  }
+
+  function layout() {
+    var W = root.innerWidth || doc.documentElement.clientWidth;
+    var H = root.innerHeight || doc.documentElement.clientHeight;
+    var dpr = Math.round(root.devicePixelRatio || 1), sc = artScales(), s, ss, ts, k = 1, B, m;
+    if (!(dpr >= 1)) dpr = 1;
+    if (dpr > 3) dpr = 3;
+    var dW = W * dpr, dH = H * dpr;
+    s = largest(sc, function (x) { return SCENE_W * x <= dW && SCENE_H * x <= 0.55 * dH; });
+    if (s === null) {
+      s = sc[0];
+      k = Math.min(dW / (SCENE_W * s), 0.55 * dH / (SCENE_H * s));
+      if (!smallLogged) { smallLogged = true; log('screen ' + W + 'x' + H + ' too small for scale ' + s + ': art is shrunk'); }
+    }
+    ss = largest(sc, function (x) { return STILL_W * x <= dW && STILL_H * x <= dH; }) || sc[0];
+    ts = largest(sc, function (x) { return STILL_W * x <= dW && STILL_H * x <= 0.5 * dH; }) || sc[0];
+    B = Math.round(Math.min(W, H) / 30);
+    if (B < 14) B = 14;
+    if (B > 40) B = 40;
+    m = Math.round(B * 0.6);
+    return {
+      W: W, H: H, dpr: dpr, s: s, ss: ss, ts: ts, k: k, icon: Math.max(2, s - 2), B: B, m: m,
+      inner: W - 2 * m, rowH: Math.round(B * 2.4),
+      sw: SCENE_W * s * k / dpr, sh: SCENE_H * s * k / dpr
+    };
+  }
+
+  function show(html) {
+    var app = $('app'), imgs, i;
+    app.style.fontSize = L.B + 'px';
+    app.style.width = L.W + 'px';
+    app.innerHTML = html;
+    imgs = app.getElementsByTagName('img');
+    for (i = 0; i < imgs.length; i++) imgs[i].onerror = artMissing;
+  }
+
+  /* img.onerror: a mid-grey box of the same size takes the image's place. */
+  function artMissing() {
+    var img = this, d;
+    try {
+      img.onerror = null;
+      log('art missing ' + img.getAttribute('src'));
+      d = doc.createElement('div');
+      d.className = 'miss';
+      d.style.cssText = img.style.cssText;
+      if (img.className.indexOf('por') < 0 && img.parentNode && img.parentNode.className === 'scene') d.style.position = 'absolute';
+      if (img.parentNode) img.parentNode.replaceChild(d, img);
+    } catch (e) {}
+  }
+
+  function measurer(font) {
+    var ms = $('measure');
+    ms.style.fontSize = (font || L.B) + 'px';
+    return ms;
+  }
+
+  /* Heights of HTML items rendered at the given width (each wrapped in div.mi). */
+  function measureHeights(items, width, font) {
+    var ms = measurer(font), h = [], out = [], i;
+    ms.style.width = width + 'px';
+    for (i = 0; i < items.length; i++) h.push('<div class="mi">' + items[i] + '</div>');
+    ms.innerHTML = h.join('');
+    for (i = 0; i < items.length; i++) out.push(ms.childNodes[i].offsetHeight);
+    ms.innerHTML = '';
+    return out;
+  }
+
+  /* Widths of plain texts rendered with the given inline style. */
+  function measureWidths(texts, style, font) {
+    var ms = measurer(font), h = [], out = [], i, kids;
+    ms.style.width = '10000px';
+    for (i = 0; i < texts.length; i++) h.push('<div><span style="white-space:nowrap;' + style + '">' + esc(texts[i]) + '</span></div>');
+    ms.innerHTML = h.join('');
+    kids = ms.getElementsByTagName('span');
+    for (i = 0; i < kids.length; i++) out.push(kids[i].offsetWidth);
+    ms.innerHTML = '';
+    return out;
+  }
+
+  function paginate(heights, avail) {
+    var pages = [], pg = [], used = 0, i;
+    for (i = 0; i < heights.length; i++) {
+      if (pg.length && used + heights[i] > avail) { pages.push(pg); pg = []; used = 0; }
+      pg.push(i);
+      used += heights[i];
+    }
+    if (pg.length || !pages.length) pages.push(pg);
+    return pages;
+  }
+
+  /* The largest font size (down to 60% of B) at which html fits the box. */
+  function fitFont(html, width, avail) {
+    var f = L.B, min = Math.round(L.B * 0.6);
+    while (f > min && measureHeights([html], width, f)[0] > avail) f = Math.max(min, Math.round(f * 0.9));
+    return f;
+  }
+
+  /* ---------- text markup: *bold*, \n line break, the rest escaped ---------- */
+
+  function words(s) {
+    var out = [], bold = false, word = '', part = '', i, ch;
+    function flush() {
+      if (part) { word += bold ? '<b>' + esc(part) + '</b>' : esc(part); part = ''; }
+    }
+    function push() {
+      flush();
+      if (word) { out.push({ h: word, br: false }); word = ''; }
+    }
+    s = String(s === null || s === undefined ? '' : s);
+    for (i = 0; i < s.length; i++) {
+      ch = s.charAt(i);
+      if (ch === '*') { flush(); bold = !bold; }
+      else if (ch === ' ') push();
+      else if (ch === '\n') { push(); out.push({ h: '', br: true }); }
+      else part += ch;
+    }
+    push();
+    return out;
+  }
+
+  function wordsHtml(tk, a, b) {
+    var h = '', prev = false, i;
+    for (i = a; i < b; i++) {
+      if (tk[i].br) { h += '<br>'; prev = false; continue; }
+      h += (prev ? ' ' : '') + tk[i].h;
+      prev = true;
+    }
+    return h;
+  }
+
+  function markup(s) {
+    var tk = words(s);
+    return wordsHtml(tk, 0, tk.length);
+  }
+
+  /* Splits a block into pages of whole words that fit width x avail. */
+  function textPages(tk, cls, width, avail) {
+    var pages = [], a = 0, n = tk.length, lo, hi, mid;
+    function fits(x, y) {
+      return measureHeights(['<div class="' + cls + '">' + wordsHtml(tk, x, y) + '</div>'], width)[0] <= avail;
+    }
+    while (a < n) {
+      while (a < n && tk[a].br) a++;
+      if (a >= n) break;
+      if (fits(a, n)) { pages.push([a, n]); break; }
+      lo = a + 1;
+      hi = n;
+      while (lo < hi) {
+        mid = Math.ceil((lo + hi) / 2);
+        if (fits(a, mid)) lo = mid;
+        else hi = mid - 1;
+      }
+      pages.push([a, lo]);
+      a = lo;
+    }
+    if (!pages.length) pages.push([0, 0]);
+    return pages;
+  }
+
+  /* ---------- art ---------- */
+
+  function nearScale(scales, want) {
+    var best = null, i;
+    for (i = 0; i < scales.length; i++) if (scales[i] <= want && (best === null || scales[i] > best)) best = scales[i];
+    if (best === null) for (i = 0; i < scales.length; i++) if (best === null || scales[i] < best) best = scales[i];
+    return best;
+  }
+
+  /* {src, w, h} in CSS px for an art id at (about) the wanted scale, or null. */
+  function art(id, want, k) {
+    var it = id ? A.artLookup(cur ? cur.pid : '')(id) : null, sc;
+    if (!it) {
+      if (id) log('art missing ' + id);
+      return null;
+    }
+    sc = nearScale(it.scales, want);
+    k = k || 1;
+    return { src: it.dir + id + '@' + sc + '.png', w: it.w * sc * k / L.dpr, h: it.h * sc * k / L.dpr, item: it, sc: sc };
+  }
+
+  function img(a, cls, x, y, attrs) {
+    if (!a) return '';
+    var pos = x === null ? '' : 'left:' + x + 'px;top:' + y + 'px;';
+    return '<img src="' + esc(a.src) + '"' + (cls ? ' class="' + cls + '"' : '') + ' style="' + pos + 'width:' + a.w + 'px;height:' + a.h + 'px"' + (attrs || '') + '>';
+  }
+
+  /* The scene: background, an optional portrait (bottom centre) and, in
+     examine mode, the hotspot outlines over a full-size tap catcher. */
+  function scene(bg, por, hots) {
+    var h = '<div class="scene" id="scene" style="width:' + L.sw + 'px;height:' + L.sh + 'px;margin-left:' + Math.floor((L.W - L.sw) / 2) + 'px">';
+    var b = bg ? art(bg, L.s, L.k) : null, p, i, r, u, spots;
+    if (b) h += img(b, 'bg', 0, 0);
+    if (por) {
+      p = art('p_' + por.c + '_' + por.x, L.s, L.k);
+      if (p) h += img(p, 'por', Math.floor((L.sw - p.w) / 2 * L.dpr) / L.dpr, L.sh - p.h);
+    }
+    if (hots) {
+      u = L.s * L.k / L.dpr;
+      spots = b && b.item.spots ? b.item.spots : {};
+      h += '<div class="hot0" data-act="hot0" style="width:' + L.sw + 'px;height:' + L.sh + 'px"></div>';
+      for (i = 0; i < hots.length; i++) {
+        r = hots[i].spot ? spots[hots[i].spot] : hots[i].rect;
+        if (!r) continue;
+        h += '<div class="hot' + (hots[i].seen ? ' seen' : '') + '" data-act="hot"' + attr('id', hots[i].id) +
+          ' style="left:' + r[0] * u + 'px;top:' + r[1] * u + 'px;width:' + Math.max(1, r[2] * u - 4) + 'px;height:' + Math.max(1, r[3] * u - 4) + 'px"></div>';
+      }
+    }
+    return h + '</div>';
+  }
+
+  /* ---------- small renderers ---------- */
+
+  function attr(name, v) { return ' data-' + name + '="' + esc(v) + '"'; }
+
+  function tags(codes) {
+    var h = '', i;
+    for (i = 0; i < codes.length; i++) h += '<span class="tag">' + esc(codes[i].toUpperCase()) + '</span>';
+    return h;
+  }
+
+  function btn(id, act, label, extra, attrs) {
+    return '<div class="btn' + (extra ? ' ' + extra : '') + '"' + (id ? ' id="' + id + '"' : '') +
+      ' data-act="' + act + '"' + (attrs || '') + '>' + esc(label) + '</div>';
+  }
+
+  function credBox() { return Math.round(L.B * 0.8); }
+  function credWidth() { return CRED_MAX * (credBox() + 7) + 4; }
+
+  function cred(n) {
+    var h = '<span id="cred"' + attr('n', n) + '>', cb = credBox(), i;
+    for (i = 0; i < CRED_MAX; i++) h += '<span class="cb' + (i < n ? ' on' : '') + '" style="width:' + cb + 'px;height:' + cb + 'px"></span>';
+    return h + '</span>';
+  }
+
+  /* The top bar: a bold label (clipped to its width) and an optional right part. */
+  function topBar(label, right, rightW, id) {
+    var h = L.rowH - 3, w = L.inner - (right ? rightW + 8 : 0);
+    return '<div class="top" style="height:' + h + 'px;padding:0 ' + L.m + 'px"><table class="bar" style="height:' + h + 'px"><tr>' +
+      '<td class="l"><div class="toplbl"' + (id ? ' id="' + id + '"' : '') + ' style="width:' + w + 'px">' + esc(label || '') + '</div></td>' +
+      (right ? '<td class="r">' + right + '</td>' : '') + '</tr></table></div>';
+  }
+
+  /* Button rows: items {act, label, id, off, sel, attrs} or {raw, text}.
+     As many per row as fit the width. Returns {html, h}. */
+  function buttons(items) {
+    var texts = [], ws, i, rows = [], row = [], used = 0, pad = 2 * Math.round(L.B * 0.7) + 4, gap = Math.round(L.B * 0.5), w, h = '', j, it;
+    for (i = 0; i < items.length; i++) texts.push(items[i].raw !== undefined ? items[i].text : items[i].label);
+    ws = measureWidths(texts, 'font-weight:bold');
+    for (i = 0; i < items.length; i++) {
+      w = ws[i] + (items[i].raw !== undefined ? 0 : pad) + gap;
+      if (row.length && used + w > L.inner) { rows.push(row); row = []; used = 0; }
+      row.push(items[i]);
+      used += w;
+    }
+    if (row.length) rows.push(row);
+    for (i = 0; i < rows.length; i++) {
+      h += '<table class="bar" style="height:' + L.rowH + 'px"><tr>';
+      for (j = 0; j < rows[i].length; j++) {
+        it = rows[i][j];
+        h += '<td class="c">' + (it.raw !== undefined ? it.raw :
+          btn(it.id || '', it.act, it.label, (it.off ? 'off' : '') + (it.sel ? ' sel' : ''), it.attrs)) + '</td>';
+      }
+      h += '</tr></table>';
+    }
+    return { html: '<div class="bot" style="height:' + rows.length * L.rowH + 'px;padding:0 ' + L.m + 'px">' + h + '</div>', h: rows.length * L.rowH };
+  }
+
+  /* The middle region: a fixed-height div with vertical padding. */
+  function midPad() { return Math.round(L.m / 2); }
+  function mid(height, inner) {
+    var p = midPad();
+    return '<div class="mid" style="height:' + (height - 2 * p) + 'px;padding:' + p + 'px ' + L.m + 'px">' + inner + '</div>';
+  }
+
+  /* A text box filling the middle region; returns {open, close, w, h} (content size). */
+  function tboxDims(height, act) {
+    var tp = Math.round(L.B * 0.4), ch = height - 2 * midPad() - 6 - 2 * tp;
+    return {
+      open: '<div class="tbox"' + (act ? ' data-act="' + act + '"' : '') + ' style="height:' + ch + 'px;padding:' + tp + 'px">',
+      close: '</div>', w: L.inner - 6 - 2 * tp, h: ch
+    };
+  }
+
+  function pagerItems(page, count) {
+    if (count <= 1) return [];
+    return [
+      { act: 'pprev', label: S.prevPage, off: page <= 0 },
+      { raw: '<span class="pg" id="list-page">' + esc(fmt(S.pageOf, { n: page + 1, m: count })) + '</span>', text: fmt(S.pageOf, { n: page + 1, m: count }) },
+      { act: 'pnext', label: S.nextPage, off: page >= count - 1 }
+    ];
+  }
+
+  /* Paginated rows in the middle region; ui.page is clamped. */
+  function listScreen(id, label, rows, sceneHtml, extraItems, emptyText) {
+    var hS = sceneHtml ? L.sh : 0, bar, hM, heights, pages, i, h = '', count, avail;
+    /* the bar size depends on the pager, which depends on the bar size: try with a pager first */
+    bar = buttons(pagerItems(0, 2).concat(extraItems));
+    hM = L.H - L.rowH - hS - bar.h;
+    avail = hM - 2 * midPad();
+    heights = measureHeights(rows, L.inner);
+    pages = paginate(heights, avail);
+    count = pages.length;
+    if (count <= 1) {
+      bar = buttons(extraItems);
+      hM = L.H - L.rowH - hS - bar.h;
+    }
+    if (ui.page >= count) ui.page = count - 1;
+    if (ui.page < 0) ui.page = 0;
+    if (count > 1) bar = buttons(pagerItems(ui.page, count).concat(extraItems));
+    for (i = 0; i < pages[ui.page].length; i++) h += '<div class="mi">' + rows[pages[ui.page][i]] + '</div>';
+    if (!rows.length && emptyText) h = '<div class="row seen">' + esc(emptyText) + '</div>';
+    show('<div id="' + id + '">' + topBar(label) + (sceneHtml || '') + mid(hM, h) + bar.html + '</div>');
+  }
+
+  /* ---------- data helpers ---------- */
+
+  function caseText(pid, cid, code) {
+    var t = A.text(pid, code);
+    return t && own(t.cases, cid) ? t.cases[cid] : null;
+  }
+
+  function charName(who) { return who && own(cur.T.chars, who) ? cur.T.chars[who] : ''; }
+  function line(key) { return own(cur.T.lines, key) ? cur.T.lines[key] : ''; }
+  function evName(id) { return own(cur.T.evidence, id) ? cur.T.evidence[id].name : id; }
+
+  function sortedCases(pack) {
+    var a = [], i;
+    for (i = 0; i < pack.cases.length; i++) a.push({ c: pack.cases[i], i: i });
+    a.sort(function (x, y) { return (x.c.order || 0) - (y.c.order || 0) || x.i - y.i; });
+    for (i = 0; i < a.length; i++) a[i] = a[i].c;
+    return a;
+  }
+
+  function saveKey(pid, cid) { return 'save.' + pid + '.' + cid; }
+  function statusKey(pid, cid) { return 'status.' + pid + '.' + cid; }
+
+  function persist() {
+    var pack = A.packs[cur.pid];
+    setJson(saveKey(cur.pid, cur.cid), { pver: pack.version, state: cur.st });
+    setItem(statusKey(cur.pid, cur.cid), cur.st.mode === 'end' ? 'done' : 'prog');
+  }
+
+  function resetUi() {
+    ui = { sub: null, page: 0, ev: null, present: false, who: null, examining: false };
+    sayPages = null;
+  }
+
+  /* Opens a case: resumes its save unless fresh; a corrupt or stale save is
+     discarded and the case starts over with the savedLost block. */
+  function openCase(pid, cid, fresh) {
+    var c = A.getCase(pid, cid), key = saveKey(pid, cid), raw, sv = null, err = null, st = null, T = caseText(pid, cid, lang);
+    if (!c || !T) return;
+    if (fresh) removeItem(key);
+    else {
+      raw = getItem(key);
+      if (raw !== null && raw !== undefined) {
+        try { sv = JSON.parse(raw); } catch (e) { err = 'not JSON'; }
+        if (!err && (!isObj(sv) || !isObj(sv.state))) err = 'no state';
+        if (!err) err = A.engine.validateState(c, sv.state);
+        if (err) {
+          removeItem(key);
+          log('save ' + PFX + key + ' discarded: ' + err);
+          notice = 'savedLost';
+        } else st = sv.state;
+      }
+    }
+    cur = { pid: pid, cid: cid, c: c, st: null, T: T };
+    if (!st) {
+      st = A.engine.newGame(pid, c, A.packs[pid].version);
+      if (!st) { cur = null; renderTitle(); return; }
+      cur.st = st;
+      persist();
+    } else cur.st = st;
+    titleSel = null;
+    stillKey = null;
+    resetUi();
+    render();
+  }
+
+  function doAct(a) {
+    var r = A.engine.act(cur.c, cur.st, a);
+    if (!r.ok) {
+      if (r.error === 'rejected') log('act ' + a.a + ' rejected in mode ' + cur.st.mode);
+      render();
+      return;
+    }
+    cur.st = r.state;
+    persist();
+    resetUi();
+    render();
+  }
+
+  /* ---------- title ---------- */
+
+  function renderTitle() {
+    screen = 'title';
+    cur = null;
+    L = layout();
+    var h = '<div id="scr-title">', t = art('st_title', L.ts), p, i, q, pack, cs, c, avail, ok, T, st, stText, sel, nm = [];
+    h += '<div style="text-align:center;height:' + (t ? t.h : 0) + 'px">' + (t ? img(t, '', null, null) : '') + '</div>';
+    h += '<div style="padding:0 ' + L.m + 'px"><div class="apptitle">' + esc(S.appTitle) + '</div>';
+    for (p = 0; p < A.packOrder.length; p++) {
+      pack = A.packs[A.packOrder[p]];
+      cs = sortedCases(pack);
+      for (q = 0; q < cs.length; q++) {
+        c = cs[q];
+        avail = A.available(pack.id, c.id);
+        if (!avail.length) continue;
+        ok = indexOf(avail, lang) >= 0;
+        T = caseText(pack.id, c.id, ok ? lang : avail[0]);
+        st = getItem(statusKey(pack.id, c.id));
+        stText = st === 'done' ? S.statusSolved : (st === 'prog' ? S.statusInProgress : S.statusNew);
+        nm.push(c.id);
+        h += '<div class="row' + (ok ? '' : ' dim') + '" id="case-' + esc(pack.id) + '-' + esc(c.id) + '"' +
+          (ok ? ' data-act="case"' + attr('pack', pack.id) + attr('case', c.id) : '') + '>' +
+          '<table class="rt"><tr><td class="tt">' + esc(T.title) + tags(avail) + '</td>' +
+          '<td class="st" style="width:' + Math.round(L.inner * 0.3) + 'px" id="case-status-' + esc(pack.id) + '-' + esc(c.id) + '">' + esc(stText) + '</td></tr></table>' +
+          (ok ? (T.blurb ? '<div class="small">' + esc(T.blurb) + '</div>' : '') :
+            '<div class="small">' + esc(fmt(S.notAvailable, { langs: avail.join(' ').toUpperCase() })) + '</div>') + '</div>';
+        sel = titleSel && titleSel.pid === pack.id && titleSel.cid === c.id;
+        if (sel && ok) {
+          h += '<table class="bar" style="height:' + L.rowH + 'px"><tr><td class="l">' +
+            btn('btn-cont', 'cont', S.continueGame, '', attr('pack', pack.id) + attr('case', c.id)) + '</td><td class="r">' +
+            btn('btn-newgame', 'newgame', titleSel.armed ? S.restartConfirm : S.newGame, titleSel.armed ? 'sel' : '', attr('pack', pack.id) + attr('case', c.id)) +
+            '</td></tr></table>';
+        }
+      }
+    }
+    if (!nm.length) h += '<div class="row">' + esc(S.noCases) + '</div>';
+    h += '<table class="bar" style="height:' + L.rowH + 'px"><tr><td class="l">' +
+      btn('btn-lang', 'lang', S.language + ': ' + (own(A.langs, lang) ? A.langs[lang].name : '')) +
+      '</td><td class="r"><span class="small" id="app-version">v' + esc(VERSION) + '</span></td></tr></table></div></div>';
+    show(h);
+  }
+
+  /* ---------- language ---------- */
+
+  function renderLanguage() {
+    screen = 'language';
+    L = layout();
+    var h = '<div id="scr-language"><div style="padding:0 ' + L.m + 'px"><div class="apptitle">' + esc(S.appTitle) + '</div><div class="plate">' + esc(S.chooseLanguage) + '</div>', i, code;
+    for (i = 0; i < A.langOrder.length; i++) {
+      code = A.langOrder[i];
+      h += '<div class="lang-row' + (code === lang ? ' sel' : '') + '" data-act="setlang"' + attr('lang', code) + ' id="lang-' + esc(code) + '">' +
+        esc(A.langs[code].name) + '</div>';
+    }
+    h += '<table class="bar" style="height:' + L.rowH + 'px"><tr><td class="l">' + btn('btn-back', 'back', S.back) + '</td></tr></table></div></div>';
+    show(h);
+  }
+
+  /* ---------- game screens ---------- */
+
+  function render() {
+    if (!cur) { renderTitle(); return; }
+    L = layout();
+    var v = A.engine.view(cur.c, cur.st);
+    if (!v) { cur = null; renderTitle(); return; }
+    if (notice) { renderSay(v, notice); return; }
+    if (ui.sub && v.kind !== 'investigate' && v.kind !== 'ce' && v.kind !== 'demand') ui.sub = null;
+    if (ui.sub === 'talk') return renderTalk(v);
+    if (ui.sub === 'move') return renderMove(v);
+    if (ui.sub === 'record') return renderRecord(v);
+    if (ui.sub === 'detail') return renderDetail(v);
+    switch (v.kind) {
+      case 'say': return renderSay(v, null);
+      case 'gain': return renderGain(v);
+      case 'still': return renderStill(v);
+      case 'investigate': return renderInvestigate(v);
+      case 'ce': return renderCe(v);
+      case 'demand': return renderDemand(v);
+      case 'gameover': return renderGameover();
+      case 'end': return renderEnd();
+    }
+    renderTitle();
+  }
+
+  function courtRight(v) { return v.court ? cred(v.cred) : ''; }
+
+  function sayTop(v) {
+    var loc = !v.court && cur.st.loc && own(cur.T.locations, cur.st.loc) ? cur.T.locations[cur.st.loc] : '';
+    return topBar(loc, courtRight(v), credWidth());
+  }
+
+  /* A text block: the scene, the name plate and the (paginated) text. */
+  function renderSay(v, sysKey) {
+    screen = 'say';
+    var who = sysKey ? null : v.who, text, cls, plate = '', key, tb, ph, bar, hM, pg, items = [], tk;
+    if (sysKey) text = own(S, sysKey) ? S[sysKey] : '';
+    else if (v.sys) text = own(S, v.sys) ? S[v.sys] : '';
+    else text = line(v.t);
+    cls = 'say' + (v.think && !sysKey ? ' think' : '') + (who === null && !v.sys && !sysKey ? ' narr' : '');
+    tk = words(text);
+    /* the bar has one row (marker and Next) at every supported width */
+    bar = buttons([{ raw: '<span class="pg" id="say-page"></span>', text: fmt(S.pageOf, { n: 9, m: 9 }) }, { act: 'next', label: S.next, id: 'btn-next' }]);
+    hM = L.H - L.rowH - L.sh - bar.h;
+    tb = tboxDims(hM, 'next');
+    ph = who ? Math.round(L.B * 1.5) : 0;
+    key = [lang, L.W, L.H, cur.st.scr, cur.st.pc, sysKey, v.sys].join('|');
+    if (!sayPages || sayPages.key !== key) sayPages = { key: key, pages: textPages(tk, cls, tb.w, tb.h - ph), i: 0 };
+    pg = sayPages.pages[sayPages.i];
+    if (who) plate = '<div class="plate" id="say-name" style="height:' + (ph - 1) + 'px">' + esc(charName(who)) + '</div>';
+    items.push({
+      raw: '<span class="pg" id="say-page">' + (sayPages.pages.length > 1 ? esc(fmt(S.pageOf, { n: sayPages.i + 1, m: sayPages.pages.length })) : '') + '</span>',
+      text: fmt(S.pageOf, { n: 9, m: 9 })
+    });
+    items.push({ act: 'next', label: S.next, id: 'btn-next' });
+    bar = buttons(items);
+    show('<div id="scr-say">' + sayTop(v) + scene(v.bg, v.por, null) +
+      mid(hM, tb.open + plate + '<div class="' + cls + '" id="say-text" style="height:' + (tb.h - ph) + 'px">' + wordsHtml(tk, pg[0], pg[1]) + '</div>' + tb.close) +
+      bar.html + '</div>');
+  }
+
+  function renderGain(v) {
+    screen = 'gain';
+    var bar = buttons([{ act: 'next', label: S.next, id: 'btn-next' }]), hM = L.H - L.rowH - L.sh - bar.h, tb = tboxDims(hM, 'next');
+    var ic = art(cur.c.evidence[v.ev].icon, L.s), iw = ic ? ic.w + Math.round(L.B * 0.6) : 0;
+    var html = esc(fmt(S.evidenceAdded, { name: evName(v.ev) })), f = fitFont(html, tb.w - iw, tb.h);
+    show('<div id="scr-gain">' + sayTop(v) + scene(v.bg, v.por, null) +
+      mid(hM, tb.open + '<table class="bar"><tr><td style="width:' + iw + 'px">' + img(ic, '', null, null) + '</td>' +
+        '<td class="l" id="gain-text" style="font-size:' + f + 'px">' + html + '</td></tr></table>' + tb.close) +
+      bar.html + '</div>');
+  }
+
+  function shoutText(k) {
+    if (k === 'ace') return S.shoutAce;
+    if (k === 'protest') return S.shoutProtest;
+    if (k === 'notguilty') return S.verdictNotGuilty;
+    if (k === 'guilty') return S.verdictGuilty;
+    return '';
+  }
+
+  function blackFrame() {
+    show('<div id="scr-still" class="still" style="width:' + L.W + 'px;height:' + L.H + 'px"><div id="blackframe" style="width:' + L.W + 'px;height:' + L.H + 'px"></div></div>');
+  }
+
+  /* Full-screen still: a black frame first (it makes e-ink clear its ghosting). */
+  function renderStill(v) {
+    screen = 'still';
+    var key = cur.st.scr + ':' + cur.st.pc, a, t, fs, pad, tw, bw, bh;
+    if (stillKey !== key) {
+      busy = true;
+      blackFrame();
+      root.setTimeout(function () {
+        busy = false;
+        stillKey = key;
+        try { render(); } catch (e) { log('ui error: ' + e); }
+      }, BLACK_MS);
+      return;
+    }
+    a = art(v.art, L.ss);
+    t = shoutText(v.shout);
+    fs = Math.round(L.B * 2.4);
+    pad = Math.round(fs * 0.3);
+    tw = measureWidths([t], 'font-weight:bold', fs)[0];
+    if (tw + 2 * pad + 12 > L.W * 0.85) {
+      fs = Math.max(L.B, Math.floor(fs * (L.W * 0.85 - 2 * pad - 12) / tw));
+      tw = measureWidths([t], 'font-weight:bold', fs)[0];
+    }
+    bw = tw + 2 * pad;
+    bh = Math.round(fs * 1.2) + 2 * pad;
+    show('<div id="scr-still" class="still" data-act="next" style="width:' + L.W + 'px;height:' + L.H + 'px">' +
+      (a ? img(a, '', Math.floor((L.W - a.w) / 2 * L.dpr) / L.dpr, Math.floor((L.H - a.h) / 2 * L.dpr) / L.dpr) : '') +
+      '<div id="shout" style="font-size:' + fs + 'px;padding:' + pad + 'px;width:' + tw + 'px;left:' + Math.round((L.W - bw - 12) / 2) +
+      'px;top:' + Math.round(L.H * 0.48 - (bh + 12) / 2) + 'px">' + esc(t) + '</div></div>');
+  }
+
+  function stillOut() {
+    busy = true;
+    blackFrame();
+    root.setTimeout(function () {
+      busy = false;
+      stillKey = null;
+      try { doAct({ a: 'next' }); } catch (e) { log('ui error: ' + e); render(); }
+    }, BLACK_MS);
+  }
+
+  function renderInvestigate(v) {
+    screen = 'investigate';
+    var has = v.people.length > 0, i, names = [], bar, hM, por = null, tb, html;
+    if (has && !ui.examining) por = { c: v.people[0].who, x: v.people[0].x };
+    for (i = 0; i < v.people.length; i++) names.push(charName(v.people[i].who));
+    bar = buttons([
+      { act: 'examine', label: S.examine, sel: ui.examining, id: 'btn-examine' },
+      { act: 'talk', label: S.talk, off: !has, id: 'btn-talk' },
+      { act: 'present', label: S.present, off: !has, id: 'btn-present' },
+      { act: 'move', label: S.move, id: 'btn-move' },
+      { act: 'record', label: S.record, id: 'btn-record' }
+    ]);
+    hM = L.H - L.rowH - L.sh - bar.h;
+    tb = tboxDims(hM, null);
+    html = has ? esc(names.join(', ')) : esc(S.nobodyHere);
+    show('<div id="scr-investigate">' + topBar(own(cur.T.locations, v.loc) ? cur.T.locations[v.loc] : v.loc, '', 0, 'loc-name') +
+      scene(v.bg, por, ui.examining ? v.hotspots : null) +
+      mid(hM, tb.open + '<div id="people" style="font-size:' + fitFont(html, tb.w, tb.h) + 'px">' + html + '</div>' + tb.close) +
+      bar.html + '</div>');
+  }
+
+  function rowPad() { return Math.round(L.B * 0.35); }
+
+  function renderTalk(v) {
+    screen = 'talk';
+    var rows = [], i, j, p, t, lbl, names = [];
+    for (i = 0; i < v.people.length; i++) {
+      p = v.people[i];
+      names.push(charName(p.who));
+      for (j = 0; j < p.topics.length; j++) {
+        t = p.topics[j];
+        lbl = own(cur.T.topics, v.loc + '.' + t.id) ? cur.T.topics[v.loc + '.' + t.id] : t.id;
+        rows.push('<div class="row' + (t.seen ? ' seen' : '') + '" data-act="topic"' + attr('who', p.who) + attr('id', t.id) +
+          ' style="padding:' + rowPad() + 'px 0">' + esc(lbl) + '</div>');
+      }
+    }
+    listScreen('scr-talk', names.join(', '), rows,
+      scene(v.bg, v.people.length ? { c: v.people[0].who, x: v.people[0].x } : null, null),
+      [{ act: 'back', label: S.back, id: 'btn-back' }], S.noTopics);
+  }
+
+  function renderMove(v) {
+    screen = 'move';
+    var rows = [], i, id, lbl;
+    for (i = 0; i < v.moves.length; i++) {
+      id = v.moves[i];
+      lbl = own(cur.T.locations, id) ? cur.T.locations[id] : id;
+      rows.push('<div class="row' + (id === v.loc ? ' cur' : '') + '" data-act="loc"' + attr('id', id) + ' style="padding:' + rowPad() + 'px 0">' + esc(lbl) + '</div>');
+    }
+    if (v.exitAvailable) {
+      lbl = own(cur.T.labels, v.exitLabel) ? cur.T.labels[v.exitLabel] : v.exitLabel;
+      rows.push('<div class="row exitrow" data-act="exit" id="exit-row" style="padding:' + rowPad() + 'px ' + rowPad() + 'px">' + esc(lbl) + '</div>');
+    }
+    listScreen('scr-move', S.move, rows, '', [{ act: 'back', label: S.back, id: 'btn-back' }]);
+  }
+
+  function renderRecord(v) {
+    screen = 'record';
+    var rows = [], i, id, ic, ev = cur.st.ev, sz;
+    for (i = 0; i < ev.length; i++) {
+      id = ev[i];
+      ic = art(cur.c.evidence[id].icon, L.icon);
+      sz = ic ? ic.w + Math.round(L.B * 0.5) : 0;
+      rows.push('<div class="row" data-act="ev"' + attr('id', id) + ' style="padding:' + Math.round(rowPad() / 2) + 'px 0">' +
+        '<table class="bar"><tr><td style="width:' + sz + 'px;height:' + (ic ? ic.h : 0) + 'px">' + img(ic, '', null, null) + '</td>' +
+        '<td class="l"><b>' + esc(evName(id)) + '</b></td></tr></table></div>');
+    }
+    listScreen('scr-record', S.record, rows, '', [{ act: 'back', label: S.back, id: 'btn-back' }]);
+  }
+
+  function renderDetail(v) {
+    screen = 'detail';
+    var id = ui.ev, ic = art(cur.c.evidence[id].icon, L.s), items = [{ act: 'back', label: S.back, id: 'btn-back' }], bar, hM, tb, html, ih, f;
+    if (ui.present) items.push({ act: 'evpresent', label: S.presentThis, id: 'btn-evpresent' });
+    bar = buttons(items);
+    hM = L.H - L.rowH - bar.h;
+    tb = tboxDims(hM, null);
+    ih = ic ? ic.h + Math.round(L.B * 0.5) : 0;
+    html = '<div class="plate">' + esc(evName(id)) + '</div><div id="ev-desc">' + markup(own(cur.T.evidence, id) ? cur.T.evidence[id].desc : '') + '</div>';
+    f = fitFont(html, tb.w, tb.h - ih);
+    show('<div id="scr-detail"' + attr('id', id) + '>' + topBar(S.record) +
+      mid(hM, tb.open + '<div class="center" style="height:' + ih + 'px">' + img(ic, '', null, null) + '</div>' +
+        '<div style="font-size:' + f + 'px">' + html + '</div>' + tb.close) + bar.html + '</div>');
+  }
+
+  function renderCe(v) {
+    screen = 'ce';
+    var title = (own(cur.T.ces, v.title) ? cur.T.ces[v.title] : v.title) + '  ' + fmt(S.statementOf, { n: v.i + 1, m: v.n });
+    var bar = buttons([
+      { act: 'ceprev', label: S.prev, off: v.i <= 0, id: 'btn-ceprev' },
+      { act: 'cepress', label: S.press, off: !v.press, id: 'btn-cepress' },
+      { act: 'cepresent', label: S.present, id: 'btn-cepresent' },
+      { act: 'cenext', label: S.next, id: 'btn-cenext' },
+      { act: 'record', label: S.record, id: 'btn-record' }
+    ]);
+    var hM = L.H - L.rowH - L.sh - bar.h, tb = tboxDims(hM, null), ph = Math.round(L.B * 1.5);
+    var html = markup(line(v.t)), f = fitFont('<div class="stmt">' + html + '</div>', tb.w, tb.h - ph);
+    show('<div id="scr-ce">' + topBar(title, cred(v.cred), credWidth(), 'ce-title') +
+      scene('court_witness', { c: v.witness, x: v.x }, null) +
+      mid(hM, tb.open + '<div class="plate" style="height:' + (ph - 1) + 'px">' + esc(charName(v.witness)) + '</div>' +
+        '<div class="stmt" id="ce-stmt"' + attr('id', v.stmt) + ' style="font-size:' + f + 'px">' + html + '</div>' + tb.close) +
+      bar.html + '</div>');
+  }
+
+  function renderDemand(v) {
+    screen = 'demand';
+    var bar = buttons([{ act: 'present', label: S.present, id: 'btn-present' }, { act: 'record', label: S.record, id: 'btn-record' }]);
+    var hM = L.H - L.rowH - L.sh - bar.h, tb = tboxDims(hM, null);
+    var html = markup(own(cur.T.demands, v.prompt) ? cur.T.demands[v.prompt] : ''), f = fitFont('<div class="stmt">' + html + '</div>', tb.w, tb.h);
+    show('<div id="scr-demand">' + topBar(S.demandTitle, cred(v.cred), credWidth()) + scene(v.bg, v.por, null) +
+      mid(hM, tb.open + '<div class="stmt" id="demand-text" style="font-size:' + f + 'px">' + html + '</div>' + tb.close) +
+      bar.html + '</div>');
+  }
+
+  function endScreen(id, msg, items) {
+    var bar = buttons(items), t = art('st_title', L.ts);
+    show('<div id="' + id + '"><div style="text-align:center;height:' + (t ? t.h : 0) + 'px">' + (t ? img(t, '', null, null) : '') + '</div>' +
+      '<div style="padding:' + L.B + 'px ' + L.m + 'px"><div class="bigmsg">' + esc(msg) + '</div>' +
+      '<div class="center">' + esc(cur.T.title || '') + '</div></div>' + bar.html + '</div>');
+  }
+
+  function renderGameover() {
+    screen = 'gameover';
+    endScreen('scr-gameover', S.gameOver, [{ act: 'retry', label: S.retry, id: 'btn-retry' }, { act: 'totitle', label: S.toTitle, id: 'btn-totitle' }]);
+  }
+
+  function renderEnd() {
+    screen = 'end';
+    endScreen('scr-end', S.caseEnd, [{ act: 'totitle', label: S.toTitle, id: 'btn-totitle' }]);
+  }
+
+  /* ---------- events ---------- */
+
+  function baseKind() {
+    var v = cur ? A.engine.view(cur.c, cur.st) : null;
+    return v ? v.kind : null;
+  }
+
+  function openRecord(present) {
+    var v = A.engine.view(cur.c, cur.st);
+    ui.sub = 'record';
+    ui.page = 0;
+    ui.present = present;
+    ui.who = present && v.kind === 'investigate' && v.people.length ? v.people[0].who : null;
+    render();
+  }
+
+  function handle(el) {
+    var act = el.getAttribute('data-act'), id = el.getAttribute('data-id'), c, k;
+    if ((' ' + el.className + ' ').indexOf(' off ') >= 0) return;
+    switch (act) {
+      case 'case':
+        if (indexOf(A.available(el.getAttribute('data-pack'), el.getAttribute('data-case')), lang) < 0) return;
+        if (getItem(saveKey(el.getAttribute('data-pack'), el.getAttribute('data-case'))) !== null) {
+          titleSel = { pid: el.getAttribute('data-pack'), cid: el.getAttribute('data-case'), armed: false };
+          renderTitle();
+        } else openCase(el.getAttribute('data-pack'), el.getAttribute('data-case'), true);
+        return;
+      case 'cont':
+        openCase(el.getAttribute('data-pack'), el.getAttribute('data-case'), false);
+        return;
+      case 'newgame':
+        if (titleSel && titleSel.armed) openCase(el.getAttribute('data-pack'), el.getAttribute('data-case'), true);
+        else if (titleSel) { titleSel.armed = true; renderTitle(); }
+        return;
+      case 'lang':
+        back = renderTitle;
+        renderLanguage();
+        return;
+      case 'setlang':
+        c = el.getAttribute('data-lang');
+        if (own(A.langs, c)) {
+          setLang(c);
+          setItem('lang', c);
+          chrome();
+        }
+        (back || renderTitle)();
+        return;
+      case 'totitle':
+        cur = null;
+        titleSel = null;
+        renderTitle();
+        return;
+    }
+    if (screen === 'language') {
+      if (act === 'back') (back || renderTitle)();
+      return;
+    }
+    if (!cur) return;
+    switch (act) {
+      case 'back':
+        if (ui.sub === 'detail') ui.sub = 'record';
+        else { ui.sub = null; ui.page = 0; }
+        render();
+        return;
+      case 'next':
+        if (notice) { notice = null; sayPages = null; render(); return; }
+        if (screen === 'still') { stillOut(); return; }
+        if (screen === 'say' && sayPages && sayPages.i < sayPages.pages.length - 1) { sayPages.i++; render(); return; }
+        if (screen === 'say' || screen === 'gain') doAct({ a: 'next' });
+        return;
+      case 'pprev':
+        ui.page--;
+        render();
+        return;
+      case 'pnext':
+        ui.page++;
+        render();
+        return;
+      case 'examine':
+        ui.examining = !ui.examining;
+        render();
+        return;
+      case 'hot':
+        doAct({ a: 'examine', hot: id });
+        return;
+      case 'hot0':
+        doAct({ a: 'examine', hot: null });
+        return;
+      case 'talk':
+        ui.sub = 'talk';
+        ui.page = 0;
+        render();
+        return;
+      case 'topic':
+        doAct({ a: 'talk', who: el.getAttribute('data-who'), topic: id });
+        return;
+      case 'move':
+        ui.sub = 'move';
+        ui.page = 0;
+        render();
+        return;
+      case 'loc':
+        if (id === cur.st.loc) { ui.sub = null; render(); }
+        else doAct({ a: 'move', to: id });
+        return;
+      case 'exit':
+        doAct({ a: 'exit' });
+        return;
+      case 'record':
+        openRecord(false);
+        return;
+      case 'present':
+      case 'cepresent':
+        openRecord(true);
+        return;
+      case 'ev':
+        ui.ev = id;
+        ui.sub = 'detail';
+        render();
+        return;
+      case 'evpresent':
+        k = baseKind();
+        if (k === 'investigate') doAct({ a: 'presentTo', who: ui.who, ev: ui.ev });
+        else doAct({ a: 'present', ev: ui.ev });
+        return;
+      case 'ceprev':
+        doAct({ a: 'ce', op: 'prev' });
+        return;
+      case 'cenext':
+        doAct({ a: 'ce', op: 'next' });
+        return;
+      case 'cepress':
+        doAct({ a: 'ce', op: 'press' });
+        return;
+      case 'retry':
+        stillKey = null;
+        doAct({ a: 'retry' });
+        return;
+    }
+  }
+
+  function onClick(ev) {
+    ev = ev || root.event;
+    var el = ev.target || ev.srcElement;
+    if (busy) return;
+    try {
+      while (el && (el.nodeType !== 1 || !el.getAttribute('data-act'))) {
+        el = el.parentNode;
+        if (el === doc || el === null) return;
+      }
+      if (!el) return;
+      handle(el);
+    } catch (e) {
+      log('ui error: ' + e);
+      try { render(); } catch (e2) {}
+    }
+  }
+
+  function start() {
+    doc.onclick = onClick;
+    setLang(pickLang());
+    L = layout();
+    chrome();
+    resetUi();
+    if (!lang) {
+      show('<div id="scr-title"><div class="apptitle">Ace Detective</div></div>');
+      return;
+    }
+    renderTitle();
+  }
+
+  A.ui = { start: start, chrome: chrome };
+})(this);
