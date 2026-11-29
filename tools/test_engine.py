@@ -30,7 +30,7 @@ INDEX = {
 
 # The design's UI string keys (design.md, "lang/<code>.js").
 LANG_KEYS = sorted(
-    "appTitle newGame continueGame restart restartConfirm language chooseLanguage back next menu "
+    "appTitle play newGame continueGame restart restartConfirm language chooseLanguage back next menu "
     "examine talk present move record presentThis press prev statementOf credibility evidenceAdded "
     "nothingHere nobodyHere noTopics shoutAce shoutProtest verdictNotGuilty verdictGuilty gameOver "
     "retry toTitle caseEnd statusNew statusInProgress statusSolved notAvailable noCases savedLost "

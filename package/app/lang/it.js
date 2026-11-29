@@ -4,6 +4,7 @@ ACEDET.addLanguage({
   name: 'Italiano',
   strings: {
     appTitle: 'Detective Asso',
+    play: 'Gioca',
     newGame: 'Nuova partita',
     continueGame: 'Continua',
     restart: 'Ricomincia',

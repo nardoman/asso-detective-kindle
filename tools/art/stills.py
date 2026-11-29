@@ -60,20 +60,53 @@ def st_ace(style="pixel"):
     cv.rect(0, 136, SW, 54, fill=7, outline=K)
     cv.pattern_fill(1, 137, SW - 2, 52, [[7, 7, 7, 7, 7, 6], [7, 7, 7, 7, 7, 6]])
     cv.rect(0, 190, SW, 10, fill=4, outline=K)
-    card(cv, [(14, 146), (52, 140), (60, 182), (22, 188)])
-    # the hand, palm down on the right half of the card, arm from the top right
+    card(cv, [(10, 146), (48, 140), (56, 182), (18, 188)])
     s = chars.CHARS["ace"]
-    cv.poly([(150, 96), (150, 128), (104, 168), (88, 146)], fill=s["suit"], outline=K)
-    cv.rect(92, 150, 8, 18, fill=W, outline=K)            # shirt cuff
-    for k in range(4):                                    # fingers, side by side, pointing left
-        cv.rect(46 + (k % 2), 146 + 6 * k, 24, 6, fill=s["skin"], outline=K)
-    cv.ellipse(60, 142, 98, 174, fill=s["skin"], outline=K)
-    cv.poly([(66, 144), (58, 132), (52, 134), (60, 148)], fill=s["skin"], outline=K)   # thumb
-    # impact marks
-    for (x0, y0, x1, y1) in ((24, 132, 18, 124), (40, 128, 38, 118), (104, 140, 112, 132),
-                             (22, 190, 12, 196), (108, 182, 118, 188)):
+    # the arm, from the right of the picture down to the desk
+    cv.poly([(150, 112), (150, 150), (114, 176), (102, 144)], fill=s["suit"], outline=K)
+    cv.line([(150, 131), (110, 162)], 4)                  # sleeve crease
+    slam_hand(cv, 38, 148, s["skin"])
+    cv.poly([(98, 142), (106, 138), (114, 174), (106, 178)], fill=W, outline=K)   # shirt cuff
+    # impact marks around the hand and the card
+    for (x0, y0, x1, y1) in ((20, 136, 14, 126), (36, 132, 34, 120), (56, 132, 60, 122),
+                             (8, 192, 0, 198), (64, 186, 74, 194), (88, 186, 96, 196)):
         cv.line([(x0, y0), (x1, y1)], K, width=2)
     return cv
+
+
+def slam_hand(cv, x, y, sk):
+    """A right hand palm down, fingers spread to the left over the card, the
+    thumb tucked along the top; (x, y) is the top-left of the finger area."""
+    sh = sk - 4                                              # shading
+    hi = min(W, sk + 1)                                      # highlight
+    tips = (6, 0, 3, 10)                                     # index, middle, ring, little
+    for i in range(3, -1, -1):
+        y0 = y + 7 * i
+        tx = x + tips[i]
+        cv.rect(tx + 4, y0, 32 - tips[i], 8, fill=sk, outline=K)
+        cv.ellipse(tx, y0, tx + 7, y0 + 7, fill=sk, outline=K)
+        cv.rect(tx + 4, y0 + 1, 3, 6, fill=sk)               # joins the round tip to the finger
+        cv.line([(tx + 2, y0 + 6), (x + 35, y0 + 6)], sh)     # underside shade
+        cv.line([(tx + 3, y0 + 2), (x + 30, y0 + 2)], hi)     # top highlight
+        cv.line([(tx + 2, y0 + 3), (tx + 2, y0 + 4)], sh)     # fingertip
+        cv.line([(x + 20, y0 + 3), (x + 20, y0 + 5)], sh)     # middle joint crease
+    # thumb, along the top edge, pointing left
+    cv.poly([(x + 48, y + 3), (x + 28, y - 7), (x + 19, y - 6), (x + 20, y - 1), (x + 36, y + 7)], fill=sk, outline=K)
+    cv.line([(x + 22, y - 4), (x + 34, y + 1)], hi)
+    cv.line([(x + 21, y - 2), (x + 36, y + 5)], sh)
+    # back of the hand: fills over the finger roots, outlined on its free edges
+    pts = [(x + 33, y + 1), (x + 62, y - 3), (x + 68, y + 28), (x + 33, y + 27)]
+    cv.poly(pts, fill=sk)
+    cv.line([(x + 46, y + 2), (x + 62, y - 3)], K)
+    cv.line([(x + 33, y + 27), (x + 68, y + 28)], K)
+    cv.line([(x + 34, y + 25), (x + 66, y + 26)], sh)
+    cv.line([(x + 34, y + 26), (x + 66, y + 27)], sh)
+    for i in range(4):                                       # knuckles
+        cv.line([(x + 33, y + 7 * i + 2), (x + 34, y + 7 * i + 5)], sh)
+        cv.px(x + 36, y + 7 * i + 3, hi)
+    cv.line([(x + 42, y + 5), (x + 56, y + 2)], sh)           # tendons
+    cv.line([(x + 42, y + 12), (x + 58, y + 11)], sh)
+    cv.line([(x + 42, y + 19), (x + 58, y + 19)], sh)
 
 
 def st_protest(style="pixel"):

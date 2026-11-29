@@ -206,8 +206,8 @@ The version you are running is shown on the title screen ("v1.0.0").
 
 ## How to play
 
-- On the title screen, tap the case. If it has a save, choose Continue or New
-  game (New game asks for a second tap to confirm).
+- On the title screen, tap Play (or the case). If it has a save, choose Continue
+  or New game (New game asks for a second tap to confirm).
 - Tap the text box or Next to advance. Ace's thoughts are shown in
   parentheses and italic; narration is italic with no name.
 
@@ -365,8 +365,11 @@ Silhouettes are the fallback and are not used in this release.
 
 The output is deterministic (running it twice changes no file). Every pixel
 is one of 16 greys. Images are pre-scaled so the app shows them at an integer
-scale (4x on a 600x800 screen), which keeps them crisp without browser
-scaling.
+scale, which keeps them crisp without browser scaling. On a 600x800 screen the
+scenes are shown at 5x with the left and right edges cut (at most 20% of the
+width) so that the scene and the portrait are larger; Examine shows the whole
+scene at 4x so that every hotspot is on screen. The dialogue box is sized for
+three lines of text and takes any height the scene leaves.
 
 ## Development
 

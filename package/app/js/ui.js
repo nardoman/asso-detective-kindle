@@ -14,6 +14,10 @@
   var PFX = 'acedet.v1.';
   var BLACK_MS = 150;      /* black frame before and after a still */
   var SCENE_W = 150, SCENE_H = 100, STILL_W = 150, STILL_H = 200, CRED_MAX = 5;
+  var BOX_LINES = 3;       /* text lines the dialogue box holds at least */
+  var CROP_MAX = 0.2;      /* share of the scene width a larger scene may cut */
+  var PORTRAIT_H = 88;     /* portrait height in art pixels (bottom-aligned in the scene) */
+  var COVER_CROP = 0.25;   /* share of the title art height the title screen may cut */
   var lang = null;         /* current language code */
   var S = {};              /* current strings */
   var L = null;            /* current layout */
@@ -122,24 +126,39 @@
     var dpr = Math.round(root.devicePixelRatio || 1), sc = artScales(), s, ss, ts, k = 1, B, m;
     if (!(dpr >= 1)) dpr = 1;
     if (dpr > 3) dpr = 3;
-    var dW = W * dpr, dH = H * dpr;
-    s = largest(sc, function (x) { return SCENE_W * x <= dW && SCENE_H * x <= 0.55 * dH; });
-    if (s === null) {
-      s = sc[0];
-      k = Math.min(dW / (SCENE_W * s), 0.55 * dH / (SCENE_H * s));
-      if (!smallLogged) { smallLogged = true; log('screen ' + W + 'x' + H + ' too small for scale ' + s + ': art is shrunk'); }
+    var dW = W * dpr, dH = H * dpr, rowH, box, room, s0, crop, fit;
+    B = Math.round(Math.min(W, H) / 24);
+    if (B < 14) B = 14;
+    if (B > 56) B = 56;
+    m = Math.round(B * 0.6);
+    rowH = Math.round(B * 2.2);
+    /* the scene gets what the top bar, one button row and a text box of
+       BOX_LINES lines under a name plate leave free */
+    box = Math.round(B * (1.5 + 1.3 * BOX_LINES + 0.8)) + 6 + 2 * Math.round(m / 2);
+    room = dH - (2 * rowH + box) * dpr;
+    s0 = largest(sc, function (x) { return SCENE_W * x <= dW && SCENE_H * x <= room; });
+    if (s0 === null) {
+      s0 = sc[0];
+      k = Math.max(0.1, Math.min(dW / (SCENE_W * s0), room / (SCENE_H * s0)));
+      if (!smallLogged) { smallLogged = true; log('screen ' + W + 'x' + H + ' too small for scale ' + s0 + ': art is shrunk'); }
     }
+    /* a larger scale may crop up to CROP_MAX of the scene width (left and right) */
+    s = k < 1 ? s0 : largest(sc, function (x) { return x >= s0 && SCENE_W * x * (1 - CROP_MAX) <= dW && SCENE_H * x <= room; });
     ss = largest(sc, function (x) { return STILL_W * x <= dW && STILL_H * x <= dH; }) || sc[0];
     ts = largest(sc, function (x) { return STILL_W * x <= dW && STILL_H * x <= 0.5 * dH; }) || sc[0];
-    B = Math.round(Math.min(W, H) / 30);
-    if (B < 14) B = 14;
-    if (B > 40) B = 40;
-    m = Math.round(B * 0.6);
+    fit = sceneGeo(s0, k, W, dpr);
+    crop = sceneGeo(s, k, W, dpr);
     return {
       W: W, H: H, dpr: dpr, s: s, ss: ss, ts: ts, k: k, icon: Math.max(2, s - 2), B: B, m: m,
-      inner: W - 2 * m, rowH: Math.round(B * 2.4),
-      sw: SCENE_W * s * k / dpr, sh: SCENE_H * s * k / dpr
+      inner: W - 2 * m, rowH: rowH, box: box, fit: fit, crop: crop, sw: crop.sw, sh: crop.sh
     };
+  }
+
+  /* Scene geometry at scale s: full art width fw, shown width sw (at most the
+     screen), height sh, and ox, the art pixels cut on the left (device-aligned). */
+  function sceneGeo(s, k, W, dpr) {
+    var fw = SCENE_W * s * k / dpr, sw = Math.min(fw, W);
+    return { s: s, fw: fw, sw: sw, sh: SCENE_H * s * k / dpr, ox: Math.floor((fw - sw) / 2 * dpr) / dpr };
   }
 
   function show(html) {
@@ -301,25 +320,40 @@
     return '<img src="' + esc(a.src) + '"' + (cls ? ' class="' + cls + '"' : '') + ' style="' + pos + 'width:' + a.w + 'px;height:' + a.h + 'px"' + (attrs || '') + '>';
   }
 
+  function sceneGeoFor(hots) { return hots ? L.fit : L.crop; }
+
+  /* The shown scene height on a screen whose button bar is barH tall: when the
+     bar wraps, the top of the scene is cut, at most down to the portraits' top
+     (PORTRAIT_H of SCENE_H), so that the text box keeps its minimum height.
+     Examine mode and screens without barH show the scene whole. */
+  function sceneH(hots, barH) {
+    var g = sceneGeoFor(hots), h;
+    if (hots || !barH) return g.sh;
+    h = Math.floor((L.H - L.rowH - barH - L.box) * L.dpr) / L.dpr;
+    return Math.min(g.sh, Math.max(Math.ceil(g.sh * PORTRAIT_H / SCENE_H * L.dpr) / L.dpr, h));
+  }
+
   /* The scene: background, an optional portrait (bottom centre) and, in
-     examine mode, the hotspot outlines over a full-size tap catcher. */
-  function scene(bg, por, hots) {
-    var h = '<div class="scene" id="scene" style="width:' + L.sw + 'px;height:' + L.sh + 'px;margin-left:' + Math.floor((L.W - L.sw) / 2) + 'px">';
-    var b = bg ? art(bg, L.s, L.k) : null, p, i, r, u, spots;
-    if (b) h += img(b, 'bg', 0, 0);
+     examine mode, the hotspot outlines over a full-size tap catcher. Examine
+     mode uses the uncropped scale, so that every hotspot is on screen. */
+  function scene(bg, por, hots, barH) {
+    var g = sceneGeoFor(hots), sh = sceneH(hots, barH), oy = g.sh - sh;
+    var h = '<div class="scene" id="scene" style="width:' + g.sw + 'px;height:' + sh + 'px;margin-left:' + Math.floor((L.W - g.sw) / 2) + 'px">';
+    var b = bg ? art(bg, g.s, L.k) : null, p, i, r, u, spots;
+    if (b) h += img(b, 'bg', -g.ox, -oy);
     if (por) {
-      p = art('p_' + por.c + '_' + por.x, L.s, L.k);
-      if (p) h += img(p, 'por', Math.floor((L.sw - p.w) / 2 * L.dpr) / L.dpr, L.sh - p.h);
+      p = art('p_' + por.c + '_' + por.x, g.s, L.k);
+      if (p) h += img(p, 'por', Math.floor((g.fw - p.w) / 2 * L.dpr) / L.dpr - g.ox, sh - p.h);
     }
     if (hots) {
-      u = L.s * L.k / L.dpr;
+      u = g.s * L.k / L.dpr;
       spots = b && b.item.spots ? b.item.spots : {};
-      h += '<div class="hot0" data-act="hot0" style="width:' + L.sw + 'px;height:' + L.sh + 'px"></div>';
+      h += '<div class="hot0" data-act="hot0" style="width:' + g.sw + 'px;height:' + g.sh + 'px"></div>';
       for (i = 0; i < hots.length; i++) {
         r = hots[i].spot ? spots[hots[i].spot] : hots[i].rect;
         if (!r) continue;
         h += '<div class="hot' + (hots[i].seen ? ' seen' : '') + '" data-act="hot"' + attr('id', hots[i].id) +
-          ' style="left:' + r[0] * u + 'px;top:' + r[1] * u + 'px;width:' + Math.max(1, r[2] * u - 4) + 'px;height:' + Math.max(1, r[3] * u - 4) + 'px"></div>';
+          ' style="left:' + (r[0] * u - g.ox) + 'px;top:' + r[1] * u + 'px;width:' + Math.max(1, r[2] * u - 4) + 'px;height:' + Math.max(1, r[3] * u - 4) + 'px"></div>';
       }
     }
     return h + '</div>';
@@ -360,7 +394,7 @@
   /* Button rows: items {act, label, id, off, sel, attrs} or {raw, text}.
      As many per row as fit the width. Returns {html, h}. */
   function buttons(items) {
-    var texts = [], ws, i, rows = [], row = [], used = 0, pad = 2 * Math.round(L.B * 0.7) + 4, gap = Math.round(L.B * 0.5), w, h = '', j, it;
+    var texts = [], ws, i, rows = [], row = [], used = 0, pad = 2 * Math.round(L.B * 0.45) + 4, gap = Math.round(L.B * 0.35), w, h = '', j, it;
     for (i = 0; i < items.length; i++) texts.push(items[i].raw !== undefined ? items[i].text : items[i].label);
     ws = measureWidths(texts, 'font-weight:bold');
     for (i = 0; i < items.length; i++) {
@@ -513,9 +547,7 @@
     screen = 'title';
     cur = null;
     L = layout();
-    var h = '<div id="scr-title">', t = art('st_title', L.ts), p, i, q, pack, cs, c, avail, ok, T, st, stText, sel, nm = [];
-    h += '<div style="text-align:center;height:' + (t ? t.h : 0) + 'px">' + (t ? img(t, '', null, null) : '') + '</div>';
-    h += '<div style="padding:0 ' + L.m + 'px"><div class="apptitle">' + esc(S.appTitle) + '</div>';
+    var h = '<div class="apptitle">' + esc(S.appTitle) + '</div>', p, q, pack, cs, c, avail, ok, T, st, stText, sel, nm = [], foot, used, room, cv;
     for (p = 0; p < A.packOrder.length; p++) {
       pack = A.packs[A.packOrder[p]];
       cs = sortedCases(pack);
@@ -540,14 +572,38 @@
             btn('btn-cont', 'cont', S.continueGame, '', attr('pack', pack.id) + attr('case', c.id)) + '</td><td class="r">' +
             btn('btn-newgame', 'newgame', titleSel.armed ? S.restartConfirm : S.newGame, titleSel.armed ? 'sel' : '', attr('pack', pack.id) + attr('case', c.id)) +
             '</td></tr></table>';
+        } else if (ok) {
+          h += '<div class="center" style="padding:' + Math.round(L.B * 0.5) + 'px 0">' +
+            btn('btn-play-' + pack.id + '-' + c.id, 'case', S.play, 'play', attr('pack', pack.id) + attr('case', c.id)) + '</div>';
         }
       }
     }
     if (!nm.length) h += '<div class="row">' + esc(S.noCases) + '</div>';
-    h += '<table class="bar" style="height:' + L.rowH + 'px"><tr><td class="l">' +
+    foot = '<table class="bar" style="height:' + L.rowH + 'px"><tr><td class="l">' +
       btn('btn-lang', 'lang', S.language + ': ' + (own(A.langs, lang) ? A.langs[lang].name : '')) +
-      '</td><td class="r"><span class="small" id="app-version">v' + esc(VERSION) + '</span></td></tr></table></div></div>';
-    show(h);
+      '</td><td class="r"><span class="small" id="app-version">v' + esc(VERSION) + '</span></td></tr></table>';
+    /* the cover takes the height the text leaves; the language bar sits at the bottom */
+    used = measureHeights([h, foot], L.inner);
+    room = Math.max(0, L.H - used[0] - used[1] - 2);
+    cv = titleCover(room);
+    show('<div id="scr-title">' + cv.html + '<div style="padding:0 ' + L.m + 'px">' + h +
+      '<div style="height:' + Math.max(0, room - cv.h) + 'px"></div>' + foot + '</div></div>');
+  }
+
+  /* The title art at the largest scale whose height fits room, allowing the
+     top and bottom to be cut by up to COVER_CROP of its height. {html, h}. */
+  function titleCover(room) {
+    var sc = artScales(), dW = L.W * L.dpr, x, t, ch;
+    x = largest(sc, function (y) { return STILL_W * y <= dW && STILL_H * y * (1 - COVER_CROP) <= room * L.dpr; });
+    if (x === null) x = sc[0];
+    t = art('st_title', x);
+    if (!t) return { html: '', h: 0 };
+    ch = Math.min(t.h, room);
+    return {
+      html: '<div id="title-cover" style="position:relative;overflow:hidden;height:' + ch + 'px">' +
+        img(t, '', Math.floor((L.W - t.w) / 2 * L.dpr) / L.dpr, -Math.floor((t.h - ch) / 2 * L.dpr) / L.dpr, ' id="title-art"') + '</div>',
+      h: ch
+    };
   }
 
   /* ---------- language ---------- */
@@ -609,7 +665,7 @@
     tk = words(text);
     /* the bar has one row (marker and Next) at every supported width */
     bar = buttons([{ raw: '<span class="pg" id="say-page"></span>', text: fmt(S.pageOf, { n: 9, m: 9 }) }, { act: 'next', label: S.next, id: 'btn-next' }]);
-    hM = L.H - L.rowH - L.sh - bar.h;
+    hM = L.H - L.rowH - sceneH(null, bar.h) - bar.h;
     tb = tboxDims(hM, 'next');
     ph = who ? Math.round(L.B * 1.5) : 0;
     key = [lang, L.W, L.H, cur.st.scr, cur.st.pc, sysKey, v.sys].join('|');
@@ -622,17 +678,17 @@
     });
     items.push({ act: 'next', label: S.next, id: 'btn-next' });
     bar = buttons(items);
-    show('<div id="scr-say">' + sayTop(v) + scene(v.bg, v.por, null) +
+    show('<div id="scr-say">' + sayTop(v) + scene(v.bg, v.por, null, bar.h) +
       mid(hM, tb.open + plate + '<div class="' + cls + '" id="say-text" style="height:' + (tb.h - ph) + 'px">' + wordsHtml(tk, pg[0], pg[1]) + '</div>' + tb.close) +
       bar.html + '</div>');
   }
 
   function renderGain(v) {
     screen = 'gain';
-    var bar = buttons([{ act: 'next', label: S.next, id: 'btn-next' }]), hM = L.H - L.rowH - L.sh - bar.h, tb = tboxDims(hM, 'next');
+    var bar = buttons([{ act: 'next', label: S.next, id: 'btn-next' }]), hM = L.H - L.rowH - sceneH(null, bar.h) - bar.h, tb = tboxDims(hM, 'next');
     var ic = art(cur.c.evidence[v.ev].icon, L.s), iw = ic ? ic.w + Math.round(L.B * 0.6) : 0;
     var html = esc(fmt(S.evidenceAdded, { name: evName(v.ev) })), f = fitFont(html, tb.w - iw, tb.h);
-    show('<div id="scr-gain">' + sayTop(v) + scene(v.bg, v.por, null) +
+    show('<div id="scr-gain">' + sayTop(v) + scene(v.bg, v.por, null, bar.h) +
       mid(hM, tb.open + '<table class="bar"><tr><td style="width:' + iw + 'px">' + img(ic, '', null, null) + '</td>' +
         '<td class="l" id="gain-text" style="font-size:' + f + 'px">' + html + '</td></tr></table>' + tb.close) +
       bar.html + '</div>');
@@ -703,11 +759,11 @@
       { act: 'move', label: S.move, id: 'btn-move' },
       { act: 'record', label: S.record, id: 'btn-record' }
     ]);
-    hM = L.H - L.rowH - L.sh - bar.h;
+    hM = L.H - L.rowH - sceneH(ui.examining ? v.hotspots : null, bar.h) - bar.h;
     tb = tboxDims(hM, null);
     html = has ? esc(names.join(', ')) : esc(S.nobodyHere);
     show('<div id="scr-investigate">' + topBar(own(cur.T.locations, v.loc) ? cur.T.locations[v.loc] : v.loc, '', 0, 'loc-name') +
-      scene(v.bg, por, ui.examining ? v.hotspots : null) +
+      scene(v.bg, por, ui.examining ? v.hotspots : null, bar.h) +
       mid(hM, tb.open + '<div id="people" style="font-size:' + fitFont(html, tb.w, tb.h) + 'px">' + html + '</div>' + tb.close) +
       bar.html + '</div>');
   }
@@ -786,10 +842,10 @@
       { act: 'cenext', label: S.next, id: 'btn-cenext' },
       { act: 'record', label: S.record, id: 'btn-record' }
     ]);
-    var hM = L.H - L.rowH - L.sh - bar.h, tb = tboxDims(hM, null), ph = Math.round(L.B * 1.5);
+    var hM = L.H - L.rowH - sceneH(null, bar.h) - bar.h, tb = tboxDims(hM, null), ph = Math.round(L.B * 1.5);
     var html = markup(line(v.t)), f = fitFont('<div class="stmt">' + html + '</div>', tb.w, tb.h - ph);
     show('<div id="scr-ce">' + topBar(title, cred(v.cred), credWidth(), 'ce-title') +
-      scene('court_witness', { c: v.witness, x: v.x }, null) +
+      scene('court_witness', { c: v.witness, x: v.x }, null, bar.h) +
       mid(hM, tb.open + '<div class="plate" style="height:' + (ph - 1) + 'px">' + esc(charName(v.witness)) + '</div>' +
         '<div class="stmt" id="ce-stmt"' + attr('id', v.stmt) + ' style="font-size:' + f + 'px">' + html + '</div>' + tb.close) +
       bar.html + '</div>');
@@ -798,9 +854,9 @@
   function renderDemand(v) {
     screen = 'demand';
     var bar = buttons([{ act: 'present', label: S.present, id: 'btn-present' }, { act: 'record', label: S.record, id: 'btn-record' }]);
-    var hM = L.H - L.rowH - L.sh - bar.h, tb = tboxDims(hM, null);
+    var hM = L.H - L.rowH - sceneH(null, bar.h) - bar.h, tb = tboxDims(hM, null);
     var html = markup(own(cur.T.demands, v.prompt) ? cur.T.demands[v.prompt] : ''), f = fitFont('<div class="stmt">' + html + '</div>', tb.w, tb.h);
-    show('<div id="scr-demand">' + topBar(S.demandTitle, cred(v.cred), credWidth()) + scene(v.bg, v.por, null) +
+    show('<div id="scr-demand">' + topBar(S.demandTitle, cred(v.cred), credWidth()) + scene(v.bg, v.por, null, bar.h) +
       mid(hM, tb.open + '<div class="stmt" id="demand-text" style="font-size:' + f + 'px">' + html + '</div>' + tb.close) +
       bar.html + '</div>');
   }

@@ -4,6 +4,7 @@ ACEDET.addLanguage({
   name: 'English',
   strings: {
     appTitle: 'Ace Detective',
+    play: 'Play',
     newGame: 'New game',
     continueGame: 'Continue',
     restart: 'Start over',

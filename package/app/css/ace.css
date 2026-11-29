@@ -43,12 +43,17 @@ img {
   border: 2px solid #000;
   -webkit-border-radius: 6px;
   border-radius: 6px;
-  padding: 0.25em 0.7em;
+  padding: 0.25em 0.45em;
   font-weight: bold;
   background: #fff;
   color: #000;
   white-space: nowrap;
   cursor: pointer;
+}
+.btn.play {
+  font-size: 1.3em;
+  padding: 0.3em 1.8em;
+  border-width: 3px;
 }
 .btn.off {
   color: #888;
@@ -89,6 +94,11 @@ table.bar td.r { text-align: right; white-space: nowrap; }
 .dim, .dim .tag {
   color: #777;
   border-color: #777;
+}
+
+#title-cover img {
+  position: absolute;
+  display: block;
 }
 
 /* ---------- frame: top bar, middle box, button bar ---------- */
