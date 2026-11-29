@@ -1,0 +1,14 @@
+{
+  "manifest_version": 2,
+  "id": "acedetective",
+  "name": "Ace Detective",
+  "author": "nardoman",
+  "description": "Comic courtroom adventure (Italian/English)",
+  "version": [
+    1,
+    0,
+    0
+  ],
+  "dependencies": [],
+  "supported_platforms": null
+}

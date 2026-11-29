@@ -1,0 +1,26 @@
+<!DOCTYPE HTML>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta charset="utf-8">
+  <title>Ace Detective</title>
+  <link href="css/ace.css" rel="stylesheet" type="text/css">
+  <script type="text/javascript">
+    if (window.kindle && window.kindle.appmgr) {
+      window.kindle.appmgr.ongo = function () {
+        try {
+          if (window.ACEDET && ACEDET.ui && ACEDET.ui.chrome) ACEDET.ui.chrome();
+        } catch (e) {}
+      };
+    }
+  </script>
+  <script type="text/javascript" src="js/engine.js"></script>
+  <script type="text/javascript" src="js/registry.js"></script>
+  <script type="text/javascript" src="generated/index.js"></script>
+  <script type="text/javascript" src="js/ui.js"></script>
+</head>
+<body onload="ACEDET.load(window.ACEDET_INDEX, ACEDET.ui.start)">
+  <div id="app"></div>
+  <div id="measure"></div>
+</body>
+</html>
