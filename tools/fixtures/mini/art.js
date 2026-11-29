@@ -1,0 +1,1 @@
+ACEDET.addArt({"dir": "art/", "items": {"bg_hall": {"h": 100, "spots": {"box": [10, 40, 30, 30], "desk": [80, 50, 40, 20]}, "w": 150}, "ev_cake": {"h": 24, "w": 24}, "ev_note": {"h": 24, "w": 24}, "p_guard_normal": {"h": 88, "w": 64}, "p_guard_sweat": {"h": 88, "w": 64}}, "pack": "mini", "scales": [2, 3, 4, 5, 6, 7, 8]});

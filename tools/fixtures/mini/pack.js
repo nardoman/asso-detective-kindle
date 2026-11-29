@@ -1,0 +1,72 @@
+ACEDET.addPack({"format": 1, "id": "mini", "version": [1, 0, 0],
+ "cases": [{
+  "id": "c1", "order": 1,
+  "chars": {
+   "ace": {"seat": "defense", "x": ["normal", "confident", "sweat", "point"]},
+   "judge": {"seat": "judge", "x": ["normal", "surprised", "stern", "sleepy"]},
+   "guard": {"seat": "witness", "x": ["normal", "sweat"]},
+   "victim": {}
+  },
+  "evidence": {"note": {"icon": "ev_note"}, "cake": {"icon": "ev_cake"}},
+  "locations": {
+   "hall": {"bg": "bg_hall", "enter": "e_hall",
+    "people": [{"who": "guard", "x": "normal",
+     "topics": [{"id": "night", "script": "t_night"},
+                {"id": "secret", "script": "t_secret", "if": {"flag": "box_seen"}},
+                {"id": "loop", "script": "loop_a"}],
+     "present": {"cake": "p_guard_cake"}, "presentDefault": "p_guard_default"}],
+    "hotspots": [{"id": "box", "spot": "box", "script": "x_box"},
+                 {"id": "desk", "spot": "desk", "script": "x_desk"},
+                 {"id": "wall", "rect": [0, 0, 20, 20], "script": "x_wall"}]},
+   "yard": {"bg": "bg_hall"}
+  },
+  "moves": ["hall", "yard"],
+  "exit": {"if": {"all": [{"has": "note"}, {"has": "cake"}]}, "label": "go_court", "script": "trial_start", "hint": "exit_hint"},
+  "ces": {
+   "ce1": {"title": "ce1", "witness": "guard", "loop": "ce1_loop", "wrong": "ce1_wrong",
+    "statements": [
+     {"id": "s1", "t": "ce1_s1", "x": "normal", "press": "ce1_p1"},
+     {"id": "s2", "t": "ce1_s2", "press": "ce1_p2", "soft": [{"ev": "cake", "script": "ce1_hint"}]},
+     {"id": "s2b", "t": "ce1_s2b", "if": {"flag": "ce1_beep"}, "press": "ce1_p2b", "solve": {"ev": "note", "script": "ce1_win"}},
+     {"id": "s3", "t": "ce1_s3", "x": "sweat", "press": "ce1_p3"}]},
+   "ce2": {"title": "ce2", "witness": "guard", "wrong": "ce2_wrong",
+    "statements": [
+     {"id": "s1", "t": "ce2_s1", "press": "ce2_p1"},
+     {"id": "s2", "t": "ce2_s2", "press": "ce2_p2", "solve": {"ev": "cake", "script": "ce2_win"}}]}
+  },
+  "demands": {"d1": {"prompt": "d1", "answer": ["note"], "script": "d1_win"}},
+  "start": "prologue", "wrong": "wrong_default", "gameover": "gameover",
+  "scripts": {
+   "prologue": [{"say": null, "t": "pro_1"}, {"say": "ace", "x": "normal", "t": "pro_2"}, {"investigate": "hall"}],
+   "e_hall": [{"say": null, "t": "hall_enter"}],
+   "x_box": [{"goto": "x_box_empty", "if": {"has": "cake"}},
+             {"goto": "x_box_open", "if": {"flag": "key"}},
+             {"say": null, "t": "box_locked"}, {"set": "box_seen"}],
+   "x_box_open": [{"say": "ace", "t": "box_open"}, {"get": "cake"}],
+   "x_box_empty": [{"say": null, "t": "box_empty"}],
+   "x_desk": [{"say": null, "t": "desk_1"}, {"get": "note"}],
+   "x_wall": [{"say": "ace", "think": true, "t": "wall_1"}],
+   "t_night": [{"say": "guard", "t": "night_1"}],
+   "t_secret": [{"say": "guard", "x": "sweat", "t": "secret_1"}, {"set": "key"}],
+   "loop_a": [{"set": "spin"}, {"goto": "loop_a"}],
+   "p_guard_cake": [{"say": "guard", "t": "pres_cake"}],
+   "p_guard_default": [{"say": "guard", "t": "pres_default"}],
+   "exit_hint": [{"say": "ace", "think": true, "t": "hint_1"}],
+   "trial_start": [{"court": true}, {"show": null}, {"say": "judge", "x": "normal", "t": "trial_1"}, {"ce": "ce1"}],
+   "ce1_p1": [{"say": "ace", "x": "point", "t": "ce1_p1_1"}],
+   "ce1_p2": [{"say": "ace", "x": "point", "t": "ce1_p2_1"}, {"say": "guard", "x": "sweat", "t": "ce1_p2_2"}, {"set": "ce1_beep"}],
+   "ce1_p2b": [{"say": "ace", "t": "ce1_p2b_1"}],
+   "ce1_p3": [{"say": "ace", "t": "ce1_p3_1"}],
+   "ce1_hint": [{"say": "ace", "think": true, "t": "ce1_hint_1"}],
+   "ce1_loop": [{"say": "judge", "x": "sleepy", "t": "ce1_loop_1"}],
+   "ce1_wrong": [{"say": "judge", "x": "stern", "t": "ce1_wrong_1"}],
+   "ce1_win": [{"still": "st_ace", "shout": "ace"}, {"say": "guard", "x": "sweat", "t": "ce1_win_1"}, {"ce": "ce2"}],
+   "ce2_p1": [{"say": "ace", "t": "ce2_p1_1"}],
+   "ce2_p2": [{"say": "ace", "t": "ce2_p2_1"}],
+   "ce2_wrong": [{"say": "judge", "x": "stern", "t": "ce2_wrong_1"}],
+   "ce2_win": [{"still": "st_ace", "shout": "ace"}, {"say": "judge", "x": "surprised", "t": "ce2_win_1"}, {"demand": "d1"}],
+   "d1_win": [{"still": "st_verdict", "shout": "notguilty"}, {"say": "judge", "t": "end_1"}, {"end": "win"}],
+   "wrong_default": [{"say": "judge", "x": "stern", "t": "wrong_1"}],
+   "gameover": [{"say": "judge", "x": "stern", "t": "go_1"}, {"still": "st_verdict", "shout": "guilty"}]
+  }
+ }]});
