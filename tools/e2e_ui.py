@@ -3,26 +3,44 @@
 
 Usage: e2e_ui.py [--docs] [--shots DIR] [--scratch DIR]
 
-Plays case 1 through the real UI, following tools/walkthrough_c1.json. Taps
-go through the language-neutral DOM contract (screen ids, data-act, data-id).
-Runs, each with a fresh localStorage:
-  600x800 dpr 1, Italian and English: the whole case with checks (a)-(q)
+Plays the walkthroughs (tools/walkthrough_<name>.json) through the real UI.
+Taps go through the language-neutral DOM contract (screen ids, data-act,
+data-id). Each run plays its walks, each walk with a fresh localStorage:
+  600x800 dpr 1, Italian and English: case 1 (walkthrough_c1) with checks (a)-(q), (u), (v)
   1236x1648 dpr 1, English: title, investigation, court record, CE; checks (m), (q)
   1072x1448 dpr 1, English: title, investigation, CE; checks (m), (q)
   300x400 dpr 2, English: investigation; checks (m), (q)
+  story2, 600x800 dpr 1, English: the two-episode fixture tools/fixtures/story2,
+      installed as a USB pack by package/launch.sh (Git sh), with (r), (p), (m)
+Walkthrough checks are 'check:<letter>[.<part>][:<arg>...]'; the arguments
+carry the case constants, so one check serves several cases. Verbs: next*,
+nextto:<shout>, menu:<story|cases|events>, case:<pack>:<case>, open:<act>,
+back, talk:<who>:<topic>, focus:<who>, examine:<hotspot|none>,
+presentto:<who>:<ev>, move:<loc>, exit, press:<ce>.<st>, present:<ev>@<ce>.<st>,
+demand:<ev>, retry, totitle, lang:<code>, shot:<name>.
 Checks:
-  (a) the title lists the case with IT and EN tags
-  (b) the prologue text equals text.<lang>.js pro_1
-  (c) examining a hotspot adds evidence, shown in the record with its name
-  (d) talk topics run and grey out; presenting to a character works
-  (e) a reload during the investigation resumes the same location and evidence
+  (a) the title shows 'v' + the package/manifest.json version; Cases lists the
+      case with IT and EN tags and status New
+  (b) the prologue text equals the given line (b:<key>)
+  (c) examining a hotspot adds evidence, shown in the record with its name (c:<ev>)
+  (d) talk topics run and grey out (d.topic:<who>:<used>:<unused>); presenting
+      to a character works (d.present:<who>:<ev>)
+  (e) a reload during the investigation resumes the same location and evidence,
+      through the given menu (e:<menu>)
   (f) the exit appears only when the record is complete
-  (g) pressing every CE1 statement shows its press script
-  (h) a wrong presentation in CE1 takes credibility from 5 to 4
-  (i) the CE3 soft hint costs nothing, and the press reveals statement 2b
-  (j) every correct presentation (CE1-CE4, D1-D4) shows the shout still
-  (k) CE4 wrong presentations to 0, GUILTY still, Game over; Retry gives 5 at CE4 statement 1
-  (l) the NOT GUILTY still, the end screen, and "solved" on the title
+  (g) pressing every statement of a CE shows its press script (g:<ce>)
+  (h) a wrong presentation in a CE takes credibility from 5 to 4
+  (i) a soft hint costs nothing (i.soft), and a press reveals a conditional
+      statement at its position (i.reveal:<ce>.<st>)
+  (j) every correct presentation shows the shout still
+  (k) wrong presentations to 0, GUILTY still, Game over (k.over); Retry gives 5
+      at statement 1 of the CE (k.retry:<ce>)
+  (l) the NOT GUILTY still, the end screen, and "solved" in the menu (l:<menu>)
+  (r) story mode: a later episode is locked before the previous one is solved
+      (r.locked:<case>), unlocked after (r.unlocked:<case>), and the carried
+      evidence is in its record at its first investigation screen (r.record:<ev>)
+  (u) the language screen switches the title text to the other language and back
+  (v) a corrupt save shows savedLost once, then the prologue
   (m) on every screen: no overflow, no undefined/NaN/{x}, no ACEDET.messages,
       no JS errors, only file: resources, and every visible img is crisp
       (naturalWidth == round(rendered width * dpr))
@@ -34,7 +52,10 @@ Checks:
   (q) on say, investigation, talk, CE and demand screens #scene is the run's
       scene_h tall and the box content holds a name plate and 3 lines; the
       other runs check scene_h on their investigation shot
-A run stops at its first failure; its remaining checks are NOT RUN.
+  focus:<who> also checks that the chip is selected, that the portrait is
+      that person's and that #inv-text follows the focused person
+A walk stops at its first failure; its remaining checks are NOT RUN. Results
+are printed per run and walk: '<run> <walk> (<letter>)'.
 Screenshots: <shots>/<w>x<h>-<lang>-<screen>.png. With --docs the 600x800 shots
 named in DOC_SHOTS are copied to docs/images/screens/ as soon as each one is
 taken, and older 600x800 doc shots with other names are deleted.
@@ -46,6 +67,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -53,49 +75,90 @@ import time
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TOOLS)
 from cdp import Chrome, file_url  # noqa: E402
+from test_launch import SH, msys  # noqa: E402
 
 ROOT = os.path.dirname(TOOLS)
-APP = os.path.join(ROOT, "package", "app", "index.html")
-WALK = os.path.join(TOOLS, "walkthrough_c1.json")
+PKG = os.path.join(ROOT, "package")
+APP = os.path.join(PKG, "app", "index.html")
+with open(os.path.join(PKG, "manifest.json"), encoding="utf-8") as _f:
+    VERSION = "v" + ".".join(str(x) for x in json.load(_f)["version"])
 DOCS = os.path.join(ROOT, "docs", "images", "screens")
 DOC_SHOTS = ("title", "menu-story", "menu-cases", "menu-events", "dialogue", "investigation", "examine", "talk",
              "record", "ce", "still", "gameover", "verdict")
 DOC_RX = re.compile(r"^600x800-[a-z]+-(.+)\.png$")
 Q_SCREENS = ("say", "investigate", "talk", "ce", "demand")
 PFX = "acedet.v1."
-PACK, CASE = "core", "c1"
 NEXT_MAX = 300
+SCRATCH = None   # set by main(); launch_target() builds its targets under it
 
 CHECKS = [
-    ("a", "title lists the case with IT and EN tags"),
-    ("b", "prologue text equals pro_1"),
+    ("a", "version on the title; Cases lists the case with IT and EN tags, status New"),
+    ("b", "prologue text equals its first line"),
     ("c", "examining a hotspot adds evidence, named in the court record"),
     ("d", "talk topics run and grey out; presenting to a character works"),
     ("e", "reload during the investigation resumes location and evidence"),
     ("f", "the exit appears only when the record is complete"),
-    ("g", "pressing every CE1 statement shows its press script"),
-    ("h", "a wrong presentation in CE1 takes credibility from 5 to 4"),
-    ("i", "the CE3 soft hint costs nothing; the press reveals 2b"),
+    ("g", "pressing every statement of a CE shows its press script"),
+    ("h", "a wrong presentation in a CE takes credibility from 5 to 4"),
+    ("i", "a soft hint costs nothing; a press reveals a conditional statement"),
     ("j", "every correct presentation shows the shout still"),
-    ("k", "game over at credibility 0; Retry gives 5 at CE4 statement 1"),
-    ("l", "NOT GUILTY still, end screen, 'solved' on the title"),
+    ("k", "game over at credibility 0; Retry gives 5 at statement 1"),
+    ("l", "NOT GUILTY still, end screen, 'solved' in the menu"),
     ("m", "check G and crisp images on every screen"),
     ("o", "hotspots are invisible in examine mode at every location"),
     ("p", "the investigation box shows the idle line or fallback, examineHint in examine mode"),
     ("q", "scene height and a box holding a plate and 3 lines"),
+    ("r", "an episode is locked until the previous one is solved; carried evidence in its record"),
+    ("u", "the language screen switches the title text and back"),
+    ("v", "a corrupt save shows savedLost once, then the prologue"),
 ]
 PARTS = {"d": {"topic", "present"}, "f": {"no", "yes"}, "i": {"soft", "reveal"}, "k": {"over", "retry"},
-         "l": {"still", "end", ""}}
+         "l": {"still", "end", ""}, "r": {"locked", "unlocked", "record"}}
+
+# Walks: walkthrough file, the pack and case loaded first, the page (None: the
+# repo's package/app; else a launch_target() name) and the automatic checks
+# run on every settled screen of a full run.
+WALK_C1 = {"name": "c1", "file": "walkthrough_c1.json", "pack": "core", "case": "c1", "url": None, "auto": "opq"}
+WALK_STORY2 = {"name": "story2", "file": "walkthrough_story2.json", "pack": "story2", "case": "a",
+               "url": "story2", "auto": "p"}
+# launch_target() inputs per target name: USB pack folders and extra environment.
+TARGETS = {"story2": {"usb": [os.path.join(TOOLS, "fixtures", "story2")], "env": {}}}
 
 RUNS = [
-    {"w": 600, "h": 800, "dpr": 1, "lang": "it", "full": True, "scene_h": 600},
-    {"w": 600, "h": 800, "dpr": 1, "lang": "en", "full": True, "scene_h": 600},
+    {"w": 600, "h": 800, "dpr": 1, "lang": "it", "full": True, "scene_h": 600, "walks": [WALK_C1]},
+    {"w": 600, "h": 800, "dpr": 1, "lang": "en", "full": True, "scene_h": 600, "walks": [WALK_C1]},
     {"w": 1236, "h": 1648, "dpr": 1, "lang": "en", "full": False, "scene_h": 1000,
-     "shots": ["title", "investigation", "record", "ce"]},
+     "shots": ["title", "investigation", "record", "ce"], "walks": [WALK_C1]},
     {"w": 1072, "h": 1448, "dpr": 1, "lang": "en", "full": False, "scene_h": 1000,
-     "shots": ["title", "investigation", "ce"]},
-    {"w": 300, "h": 400, "dpr": 2, "lang": "en", "full": False, "scene_h": 250, "shots": ["investigation"]},
+     "shots": ["title", "investigation", "ce"], "walks": [WALK_C1]},
+    {"w": 300, "h": 400, "dpr": 2, "lang": "en", "full": False, "scene_h": 250, "shots": ["investigation"],
+     "walks": [WALK_C1]},
+    {"name": "story2", "w": 600, "h": 800, "dpr": 1, "lang": "en", "full": True, "scene_h": 600, "docs": False,
+     "walks": [WALK_STORY2]},
 ]
+
+
+def launch_target(name, usb=(), env=None):
+    """Runs package/launch.sh with Git sh into <scratch>/targets/<name>/ (plan P11):
+    ACEDET_NO_LAUNCH=1, the given USB pack folders, an empty KPM packages folder
+    and env. Returns the target's index.html."""
+    base = os.path.join(SCRATCH, "targets", name)
+    shutil.rmtree(base, ignore_errors=True)
+    usb_dir, kpm_dir, target = (os.path.join(base, x) for x in ("usb", "kpm", "target"))
+    os.makedirs(usb_dir)
+    os.makedirs(kpm_dir)
+    for src in usb:
+        shutil.copytree(src, os.path.join(usb_dir, os.path.basename(src)))
+    e = dict(os.environ)
+    e.update({"ACEDET_TARGET": msys(target), "ACEDET_USB_PACKS": msys(usb_dir),
+              "ACEDET_KPM_PACKAGES": msys(kpm_dir), "ACEDET_NO_LAUNCH": "1"})
+    e.update(env or {})
+    r = subprocess.run([SH, "launch.sh"], cwd=PKG, env=e, capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL)
+    index = os.path.join(target, "index.html")
+    if r.returncode != 0 or not os.path.isfile(index):
+        raise RuntimeError("launch.sh for %s: exit %d\n%s%s" % (name, r.returncode, r.stdout, r.stderr))
+    return index
 
 # (o): problems of the hotspot tap areas on screen (they must be invisible).
 HOT_STYLE = r"""(function(){var a=document.querySelectorAll('.hot'),p=[],i,s,k,sides=['Top','Right','Bottom','Left'];
@@ -162,19 +225,29 @@ def default_scratch():
     return os.environ.get("ACEDET_SCRATCH") or os.path.join(tempfile.gettempdir(), "acedet-e2e")
 
 
+def run_name(cfg):
+    base = "%dx%d@%d %s" % (cfg["w"], cfg["h"], cfg["dpr"], cfg["lang"])
+    return (cfg["name"] + " " + base) if cfg.get("name") else base
+
+
 class Run:
-    def __init__(self, c, cfg, shots, docs):
-        self.c, self.cfg, self.shots, self.docs = c, cfg, shots, docs
+    """One walk of one run."""
+
+    def __init__(self, c, cfg, walk, url, shots, docs):
+        self.c, self.cfg, self.walk, self.url, self.shots = c, cfg, walk, url, shots
+        self.docs = docs and cfg.get("docs", True)
         self.w, self.h, self.dpr, self.lang = cfg["w"], cfg["h"], cfg["dpr"], cfg["lang"]
-        self.where = "%dx%d@%d %s" % (self.w, self.h, self.dpr, self.lang)
-        self.S = self.T = self.case = None
+        self.where = run_name(cfg) + " " + walk["name"]
+        self.auto = walk["auto"] if cfg["full"] else ""
+        self.S = self.T = self.case = self.pack = self.cid = None
         self.stills = []
-        self.pressed = set()
+        self.pressed = set()     # "<ce>.<statement>" pressed
         self.solved = set()
         self.cred_before = None
         self.last_present = None
         self.taken = []
-        self.inspected = set()   # locations checked by (o) and (p)
+        self.locs = set()        # (pack, case, location) of every case played
+        self.inspected = set()   # the same, checked by (o) and (p)
         self.q_seen = set()      # screens checked by (q)
         self.inspecting = False
 
@@ -196,13 +269,49 @@ class Run:
 
     def load_fresh(self):
         self.c.viewport(self.w, self.h, self.dpr)
-        self.c.navigate(file_url(APP))
+        self.c.navigate(file_url(self.url))
         self.ev("localStorage.clear();localStorage.setItem(%s,%s);true" % (json.dumps(PFX + "lang"), json.dumps(self.lang)))
         self.reload()
+        self.set_case(self.walk["pack"], self.walk["case"])
+
+    def set_case(self, pack, cid):
+        """Makes pack/cid the case the verbs and checks refer to."""
+        self.pack, self.cid = pack, cid
+        self.load_texts()
+        self.case = self.ev("ACEDET.getCase(%s,%s)" % (json.dumps(pack), json.dumps(cid)))
+        check(self.S and self.T and self.case, "strings, text or case %s/%s missing" % (pack, cid))
+        for loc in self.case["locations"]:
+            self.locs.add((pack, cid, loc))
+
+    def load_texts(self):
         self.S = self.ev("ACEDET.langs[%s].strings" % json.dumps(self.lang))
-        self.T = self.ev("ACEDET.text(%s,%s).cases[%s]" % (json.dumps(PACK), json.dumps(self.lang), json.dumps(CASE)))
-        self.case = self.ev("ACEDET.getCase(%s,%s)" % (json.dumps(PACK), json.dumps(CASE)))
-        check(self.S and self.T and self.case, "strings, text or case missing after load")
+        self.T = self.ev("(function(){var t=ACEDET.text(%s,%s);return t&&t.cases[%s]||null;})()"
+                         % (json.dumps(self.pack), json.dumps(self.lang), json.dumps(self.cid)))
+
+    def row(self, pack=None, cid=None):
+        return "[data-act=case][data-pack=%s][data-case=%s]" % (pack or self.pack, cid or self.cid)
+
+    def menu(self, name):
+        if self.screen() == name:
+            return
+        self.is_screen("title")
+        self.click("#btn-menu-" + name)
+        self.is_screen(name)
+
+    def switch_lang(self, code):
+        """Through the UI: the title's language button, then the language row."""
+        self.is_screen("title")
+        self.click("#btn-lang")
+        self.is_screen("language")
+        self.click("#lang-" + code)
+        self.is_screen("title")
+        self.lang = code
+        self.load_texts()
+
+    def ensure_focus(self, who):
+        """At a location with several people, focuses who (no-op otherwise)."""
+        if self.exists("#inv-chips") and not self.exists("#inv-chips .chip.sel[data-who=%s]" % who):
+            self.act("focus:" + who)
 
     def reload(self):
         self.c.reload()
@@ -223,16 +332,16 @@ class Run:
 
     # ---------- checks (o), (p), (q), run on every settled screen of a full run ----------
     def auto_checks(self):
-        if not self.cfg["full"] or self.inspecting:
+        if not self.auto or self.inspecting:
             return
         s = self.screen()
         examining = self.exists("[data-act=hot0]")
-        if s in Q_SCREENS and not examining:
+        if s in Q_SCREENS and not examining and "q" in self.auto:
             self.check_box(s)
-        if s == "investigate" and not examining:
+        if s == "investigate" and not examining and ("o" in self.auto or "p" in self.auto):
             loc = self.state()["loc"]
-            if loc not in self.inspected:
-                self.inspected.add(loc)
+            if (self.pack, self.cid, loc) not in self.inspected:
+                self.inspected.add((self.pack, self.cid, loc))
                 self.inspecting = True
                 try:
                     self.inspect_location(loc)
@@ -255,6 +364,10 @@ class Run:
         people = L.get("people") or []
         if people:
             p = people[0]
+            sel = self.attr("#inv-chips .chip.sel", "data-who")
+            for q in people:
+                if q["who"] == sel:
+                    p = q
             if p.get("idle") in lines:
                 return lines[p["idle"]]
             return fmt(self.S["idlePerson"], {"name": self.T["chars"][p["who"]]})
@@ -269,7 +382,7 @@ class Run:
         self.click("[data-act=examine]")
         if not self.exists("[data-act=hot0]"):
             raise Fail("(o) at %s: examine mode shows no tap areas" % loc, "o")
-        p = self.ev(HOT_STYLE)
+        p = self.ev(HOT_STYLE) if "o" in self.auto else []
         if p:
             raise Fail("(o) at %s: %s" % (loc, "; ".join(p)), "o")
         got = self.text("#inv-text")
@@ -312,7 +425,7 @@ class Run:
         return None if n is None else int(n)
 
     def state(self):
-        v = self.ev("localStorage.getItem(%s)" % json.dumps(PFX + "save.%s.%s" % (PACK, CASE)))
+        v = self.ev("localStorage.getItem(%s)" % json.dumps(PFX + "save.%s.%s" % (self.pack, self.cid)))
         check(v is not None, "no save in localStorage")
         return json.loads(v)["state"]
 
@@ -461,8 +574,25 @@ class Run:
             self.next_to(arg)
         elif verb == "case":
             p, c = arg.split(":")
-            self.click("[data-act=case][data-pack=%s][data-case=%s]" % (p, c))
+            self.set_case(p, c)
+            self.find_row(self.row())
+            self.click(self.row())
             check(self.screen() == "say", "case did not start with a text block")
+        elif verb == "menu":
+            self.menu(arg)
+        elif verb == "lang":
+            self.switch_lang(arg)
+        elif verb == "focus":
+            self.is_screen("investigate")
+            sel = "#inv-chips [data-act=focus][data-who=%s]" % arg
+            self.click(sel)
+            check("sel" in (self.attr(sel, "class") or "").split(), "chip %s not selected after the tap" % arg)
+            src = self.attr("#scene img.por", "src") or ""
+            check(("p_%s_" % arg) in src, "portrait %r after focusing %s" % (src, arg))
+            loc = self.state()["loc"]
+            want, got = self.idle_expected(loc), self.text("#inv-text")
+            if norm(got) != norm(want):
+                raise Fail("(p) at %s after focus:%s: #inv-text %r, expected %r" % (loc, arg, got, want), "p")
         elif verb == "open":
             self.click("[data-act=%s]" % arg)
         elif verb == "back":
@@ -471,6 +601,7 @@ class Run:
             who, topic = arg.split(":")
             if self.screen() != "talk":
                 self.is_screen("investigate")
+                self.ensure_focus(who)
                 self.click("[data-act=talk]")
             sel = "[data-act=topic][data-who=%s][data-id=%s]" % (who, topic)
             self.find_row(sel)
@@ -496,6 +627,7 @@ class Run:
             self.is_screen("investigate")
             p = self.person(who)
             script = p.get("present", {}).get(ev, p["presentDefault"])
+            self.ensure_focus(who)
             self.click("[data-act=present]")
             self.pick_evidence(ev)
             self.expect_first(script)
@@ -515,8 +647,7 @@ class Run:
             st = self.statement(ce, sid)
             self.click("[data-act=cepress]")
             self.expect_first(st["press"])
-            if ce == "ce1":
-                self.pressed.add(sid)
+            self.pressed.add(arg)
         elif verb == "present":
             ev, _, where = arg.partition("@")
             ce, sid = where.split(".")
@@ -559,44 +690,50 @@ class Run:
             raise Fail("unknown walkthrough action " + a)
 
     # ---------- named checks ----------
-    def named(self, name):
+    def named(self, name, args):
+        """One walkthrough check; args carry its case constants (plan P12)."""
         S, T = self.S, self.T
         letter, _, part = name.partition(".")
         if name == "a":
             self.is_screen("title")
-            sel = "[data-act=case][data-pack=%s][data-case=%s]" % (PACK, CASE)
-            check(self.exists(sel), "no case row")
+            check(self.text("#app-version") == VERSION, "version %r, expected %s" % (self.text("#app-version"), VERSION))
+            self.menu("cases")
+            check(self.exists(self.row()), "no case row")
             tg = self.ev("(function(){var a=document.querySelectorAll(%s),o=[],i;for(i=0;i<a.length;i++)o.push(a[i].textContent);return o;})()"
-                         % json.dumps(sel + " .tag"))
+                         % json.dumps("#case-%s-%s .tag" % (self.pack, self.cid)))
             check("IT" in tg and "EN" in tg, "case tags %r" % tg)
-            check(self.text("#case-status-%s-%s" % (PACK, CASE)) == S["statusNew"], "status is not new")
-            check(self.text("#app-version") == "v1.0.0", "version %r" % self.text("#app-version"))
+            check(self.text("#case-status-%s-%s" % (self.pack, self.cid)) == S["statusNew"], "status is not new")
         elif name == "b":
             self.is_screen("say")
-            check(norm(self.say_text()) == norm(T["lines"]["pro_1"]), "prologue text %r" % self.say_text())
+            check(norm(self.say_text()) == norm(T["lines"][args[0]]), "prologue text %r" % self.say_text())
         elif name == "c":
+            ev = args[0]
             self.is_screen("investigate")
-            check("scarf" in self.state()["ev"], "scarf not in the record")
+            check(ev in self.state()["ev"], "%s not in the record" % ev)
             self.click("[data-act=record]")
-            sel = "[data-act=ev][data-id=scarf]"
+            sel = "[data-act=ev][data-id=%s]" % ev
             self.find_row(sel)
-            check(self.text(sel).strip() == T["evidence"]["scarf"]["name"], "record row %r" % self.text(sel))
+            check(self.text(sel).strip() == T["evidence"][ev]["name"], "record row %r" % self.text(sel))
             self.click("[data-act=back]")
         elif name == "d.topic":
+            who, used, unused = args
             self.is_screen("investigate")
+            self.ensure_focus(who)
             self.click("[data-act=talk]")
-            cls = self.attr("[data-act=topic][data-id=argument]", "class") or ""
-            cls2 = self.attr("[data-act=topic][data-id=leaving]", "class") or ""
+            cls = self.attr("[data-act=topic][data-who=%s][data-id=%s]" % (who, used), "class") or ""
+            cls2 = self.attr("[data-act=topic][data-who=%s][data-id=%s]" % (who, unused), "class") or ""
             check("seen" in cls.split(), "the used topic is not grey")
             check("seen" not in cls2.split(), "an unused topic is grey")
             self.click("[data-act=back]")
         elif name == "d.present":
-            check(self.last_present == ("custodian", "scarf"), "presenting to a character did not run")
+            check(self.last_present == tuple(args), "presenting %r did not run (last %r)" % (args, self.last_present))
         elif name == "e":
             self.is_screen("investigate")
             st0 = self.state()
             self.reload()
-            self.click("[data-act=case][data-pack=%s][data-case=%s]" % (PACK, CASE))
+            self.menu(args[0] if args else "cases")
+            self.find_row(self.row())
+            self.click(self.row())
             check(self.exists("[data-act=cont]") and self.exists("[data-act=newgame]"), "no Continue / New game after reload")
             self.click("[data-act=cont]")
             self.is_screen("investigate")
@@ -615,17 +752,25 @@ class Run:
             check(self.text("[data-act=exit]") == T["labels"][self.case["exit"]["label"]], "exit label %r" % self.text("[data-act=exit]"))
             self.click("[data-act=back]")
         elif name == "g":
-            want = set(s["id"] for s in self.case["ces"]["ce1"]["statements"])
-            check(self.pressed == want, "pressed %r of %r" % (sorted(self.pressed), sorted(want)))
+            ce = args[0]
+            want = set("%s.%s" % (ce, s["id"]) for s in self.case["ces"][ce]["statements"])
+            got = set(x for x in self.pressed if x.startswith(ce + "."))
+            check(got == want, "pressed %r of %r" % (sorted(got), sorted(want)))
         elif name == "h":
             check(self.cred_before == 5, "credibility before the wrong presentation: %r" % self.cred_before)
             check(self.cred() == 4 and self.state()["cred"] == 4, "credibility after: %r" % self.cred())
         elif name == "i.soft":
             check(self.cred() == self.cred_before, "soft hint cost: %r -> %r" % (self.cred_before, self.cred()))
         elif name == "i.reveal":
-            check(self.state()["flags"].get("ce3_beep") is True, "ce3_beep not set")
-            self.goto_stmt("ce3", "s2b")
-            pos = fmt(S["statementOf"], {"n": 3, "m": 4})
+            ce, sid = args[0].split(".")
+            st = self.statement(ce, sid)
+            flag = (st.get("if") or {}).get("flag")
+            check(flag and self.state()["flags"].get(flag) is True, "flag %r of %s not set" % (flag, args[0]))
+            flags = self.state()["flags"]
+            vis = [s["id"] for s in self.case["ces"][ce]["statements"]
+                   if "if" not in s or flags.get((s["if"] or {}).get("flag")) is True]
+            self.goto_stmt(ce, sid)
+            pos = fmt(S["statementOf"], {"n": vis.index(sid) + 1, "m": len(vis)})
             check(self.text("#ce-title").endswith(pos), "CE title %r, expected %s" % (self.text("#ce-title"), pos))
         elif name == "j":
             want = set()
@@ -640,10 +785,12 @@ class Run:
             check(S["verdictGuilty"] in self.stills, "no GUILTY still before game over (stills %r)" % self.stills)
             check(S["gameOver"] in self.text("#scr-gameover"), "no game over text")
         elif name == "k.retry":
+            ce = args[0]
             self.is_screen("ce")
             check(self.cred() == 5, "credibility after retry %r" % self.cred())
-            check(self.attr("#ce-stmt", "data-id") == "s1", "retry statement %r" % self.attr("#ce-stmt", "data-id"))
-            check(self.text("#ce-title").startswith(T["ces"][self.case["ces"]["ce4"]["title"]]), "retry CE %r" % self.text("#ce-title"))
+            check(self.attr("#ce-stmt", "data-id") == self.case["ces"][ce]["statements"][0]["id"],
+                  "retry statement %r" % self.attr("#ce-stmt", "data-id"))
+            check(self.text("#ce-title").startswith(T["ces"][self.case["ces"][ce]["title"]]), "retry CE %r" % self.text("#ce-title"))
         elif name == "l.still":
             self.is_screen("still")
             check(self.text("#shout") == S["verdictNotGuilty"], "verdict %r" % self.text("#shout"))
@@ -651,11 +798,80 @@ class Run:
             self.is_screen("end")
             check(S["caseEnd"] in self.text("#scr-end"), "no case-closed text")
         elif name == "l":
+            self.menu(args[0] if args else "cases")
+            self.find_row(self.row())
+            st = self.text("#case-status-%s-%s" % (self.pack, self.cid))
+            check(st == S["statusSolved"], "status %r" % st)
+        elif name in ("r.locked", "r.unlocked"):
+            cid = args[0]
+            self.is_screen("story")
+            rid = "#case-%s-%s" % (self.pack, cid)
+            self.find_row(rid)
+            cls = (self.attr(rid, "class") or "").split()
+            act = self.attr(rid, "data-act")
+            st = self.text("#case-status-%s-%s" % (self.pack, cid))
+            if name == "r.locked":
+                check("locked" in cls and "dim" in cls and act is None, "episode %s row %r data-act %r" % (cid, cls, act))
+                check(st == S["statusLocked"], "episode %s status %r" % (cid, st))
+            else:
+                check("locked" not in cls and act == "case", "episode %s still locked: %r" % (cid, cls))
+                check(st == S["statusNew"], "episode %s status %r" % (cid, st))
+        elif name == "r.record":
+            ev = args[0]
+            self.is_screen("investigate")
+            check(ev in self.state()["ev"], "carried %s not in the state" % ev)
+            self.click("[data-act=record]")
+            ids = self.list_ids("ev")
+            check(ev in ids, "carried %s not in the court record %r" % (ev, ids))
+            self.click("[data-act=back]")
+        elif name == "u":
             self.is_screen("title")
-            check(self.text("#case-status-%s-%s" % (PACK, CASE)) == S["statusSolved"], "status %r" % self.text("#case-status-%s-%s" % (PACK, CASE)))
+            orig = self.lang
+            other = "en" if orig != "en" else "it"
+            so = self.ev("ACEDET.langs[%s].strings" % json.dumps(other))
+            self.switch_lang(other)
+            got = (self.text("#btn-menu-story"), self.text("#btn-menu-cases"), self.text("#btn-menu-events"))
+            check(got == (so["storyMode"], so["casesMenu"], so["eventsMenu"]), "title in %s: %r" % (other, got))
+            check(self.ev("document.documentElement.getAttribute('lang')") == other, "html lang not %s" % other)
+            self.switch_lang(orig)
+            got = (self.text("#btn-menu-story"), self.text("#btn-menu-cases"))
+            check(got == (self.S["storyMode"], self.S["casesMenu"]), "title back in %s: %r" % (orig, got))
+        elif name == "v":
+            self.is_screen("cases")
+            save, status = PFX + "save.%s.%s" % (self.pack, self.cid), PFX + "status.%s.%s" % (self.pack, self.cid)
+            self.ev("localStorage.setItem(%s,'{not json');localStorage.setItem(%s,'prog');true" % (json.dumps(save), json.dumps(status)))
+            self.reload()
+            self.menu("cases")
+            self.find_row(self.row())
+            self.click(self.row())
+            check(self.exists("#btn-cont"), "no Continue for the corrupt save")
+            self.c.click_css("#btn-cont")   # not click(): check G would see the expected discard message
+            self.wait("(function(){var s=%s;return s==='say';})()" % SCREEN, "the savedLost block")
+            msgs = self.ev("ACEDET.messages.slice()")
+            check(len(msgs) == 1 and "discarded" in msgs[0], "messages after the corrupt save: %r" % msgs)
+            self.ev("ACEDET.messages.length=0;true")
+            self.settle()
+            check(norm(self.say_text()) == norm(S["savedLost"]), "first block %r, expected savedLost" % self.say_text())
+            self.click("#btn-next")
+            check(norm(self.say_text()) != norm(S["savedLost"]), "savedLost shown twice")
+            self.expect_first(self.case["start"])
+            # the walk then starts the case from the Cases menu with no save
+            self.ev("localStorage.removeItem(%s);localStorage.removeItem(%s);true" % (json.dumps(save), json.dumps(status)))
+            self.reload()
+            self.menu("cases")
+            check(self.text("#case-status-%s-%s" % (self.pack, self.cid)) == S["statusNew"], "status after the cleanup")
         else:
             raise Fail("unknown check " + name)
         return letter, part
+
+
+def check_letter(a):
+    """'check:d.topic:x:y' -> 'd'."""
+    return a.partition(":")[2].partition(":")[0].partition(".")[0]
+
+
+def walk_letters(walk):
+    return set(check_letter(a) for a in walk if a.startswith("check:"))
 
 
 def play(r, walk, results):
@@ -668,13 +884,14 @@ def play(r, walk, results):
         nxt = "m"
         for b in walk[idx:]:
             if b.startswith("check:"):
-                nxt = b[6:].partition(".")[0]
+                nxt = check_letter(b)
                 break
         try:
             if verb == "check":
                 if not full:
                     continue
-                letter, part = r.named(arg)
+                name, _, rest = arg.partition(":")
+                letter, part = r.named(name, rest.split(":") if rest else [])
                 done_parts.setdefault(letter, set()).add(part)
                 if done_parts[letter] >= PARTS.get(letter, {""}):
                     results[letter] = "PASS"
@@ -687,11 +904,11 @@ def play(r, walk, results):
                 r.act(a)
         except Fail as e:
             if e.check is None:
-                e.check = nxt if verb != "check" else arg.partition(".")[0]
+                e.check = nxt if verb != "check" else check_letter(a)
             e.args = ("at step %d %r: %s" % (idx, a, e.args[0]),)
             raise
         except RuntimeError as e:
-            raise Fail("at step %d %r: %s" % (idx, a, e), nxt if verb != "check" else arg.partition(".")[0])
+            raise Fail("at step %d %r: %s" % (idx, a, e), nxt if verb != "check" else check_letter(a))
     if not full:
         missing = [s for s in want_shots if s not in r.taken]
         if missing:
@@ -699,23 +916,26 @@ def play(r, walk, results):
         if "investigation" in r.taken:
             results["q"] = "PASS"
         return
-    locs = set(r.case["locations"])
     for k in ("o", "p"):
-        if r.inspected != locs:
-            raise Fail("(%s) locations never visited: %s" % (k, ", ".join(sorted(locs - r.inspected))), k)
+        if k not in r.auto:
+            continue
+        if r.inspected != r.locs:
+            raise Fail("(%s) locations never visited: %s" % (k, ", ".join("/".join(x) for x in sorted(r.locs - r.inspected))), k)
         results[k] = "PASS"
-    if not set(Q_SCREENS) <= r.q_seen:
-        raise Fail("(q) screens never seen: %s" % ", ".join(sorted(set(Q_SCREENS) - r.q_seen)), "q")
-    results["q"] = "PASS"
+    if "q" in r.auto:
+        if not set(Q_SCREENS) <= r.q_seen:
+            raise Fail("(q) screens never seen: %s" % ", ".join(sorted(set(Q_SCREENS) - r.q_seen)), "q")
+        results["q"] = "PASS"
 
 
 def main():
+    global SCRATCH
     ap = argparse.ArgumentParser(description="End-to-end UI test of Ace Detective in headless Chrome.")
     ap.add_argument("--docs", action="store_true", help="copy the 600x800 screenshots to docs/images/screens/")
     ap.add_argument("--shots", default=None)
     ap.add_argument("--scratch", default=None)
     a = ap.parse_args()
-    scratch = a.scratch or default_scratch()
+    scratch = SCRATCH = os.path.abspath(a.scratch or default_scratch())
     shots = a.shots or os.path.join(scratch, "screenshots")
     os.makedirs(shots, exist_ok=True)
     for p in glob.glob(os.path.join(shots, "*.png")):
@@ -726,36 +946,54 @@ def main():
             if m and m.group(1) not in DOC_SHOTS:
                 os.remove(p)
                 print("removed old doc shot %s" % p)
-    with open(WALK, encoding="utf-8") as f:
-        walk = json.load(f)
+    walks, urls = {}, {}
+    for cfg in RUNS:
+        for w in cfg["walks"]:
+            if w["file"] not in walks:
+                with open(os.path.join(TOOLS, w["file"]), encoding="utf-8") as f:
+                    walks[w["file"]] = json.load(f)
+            if w["url"] and w["url"] not in urls:
+                t = TARGETS[w["url"]]
+                try:
+                    urls[w["url"]] = launch_target(w["url"], usb=t["usb"], env=t["env"])
+                except RuntimeError as e:
+                    print("e2e_ui: %s" % e)
+                    return 1
+                print("target %s prepared by launch.sh: %s" % (w["url"], urls[w["url"]]))
     t0 = time.time()
     report = []
     try:
         with Chrome(scratch) as c:
             for cfg in RUNS:
-                names = CHECKS if cfg["full"] else [x for x in CHECKS if x[0] in ("m", "q")]
-                results = dict((k, "NOT RUN") for k, _ in names)
-                err = None
-                r = Run(c, cfg, shots, a.docs)
-                t1 = time.time()
-                try:
-                    r.load_fresh()
-                    play(r, walk, results)
-                    for k, _ in names:
-                        if results[k] == "NOT RUN" and k != "m":
-                            results[k] = "FAIL"
-                            err = err or ("check (%s) never ran" % k)
-                    results["m"] = "PASS"
-                except Fail as e:
-                    k = e.check if e.check in results else "m"
-                    results[k] = "FAIL"
-                    err = str(e)
-                except RuntimeError as e:
-                    results["m"] = "FAIL"
-                    err = str(e)
-                print("run %s: %s in %d s" % (r.where, "FAIL" if err else "OK", time.time() - t1))
-                sys.stdout.flush()
-                report.append((r.where, names, results, err))
+                for w in cfg["walks"]:
+                    walk = walks[w["file"]]
+                    if cfg["full"]:
+                        letters = walk_letters(walk) | set(w["auto"]) | {"m"}
+                    else:
+                        letters = {"m", "q"}
+                    names = [x for x in CHECKS if x[0] in letters]
+                    results = dict((k, "NOT RUN") for k, _ in names)
+                    err = None
+                    r = Run(c, cfg, w, urls[w["url"]] if w["url"] else APP, shots, a.docs)
+                    t1 = time.time()
+                    try:
+                        r.load_fresh()
+                        play(r, walk, results)
+                        for k, _ in names:
+                            if results[k] == "NOT RUN" and k != "m":
+                                results[k] = "FAIL"
+                                err = err or ("check (%s) never ran" % k)
+                        results["m"] = "PASS"
+                    except Fail as e:
+                        k = e.check if e.check in results else "m"
+                        results[k] = "FAIL"
+                        err = str(e)
+                    except RuntimeError as e:
+                        results["m"] = "FAIL"
+                        err = str(e)
+                    print("run %s: %s in %d s" % (r.where, "FAIL" if err else "OK", time.time() - t1))
+                    sys.stdout.flush()
+                    report.append((r.where, names, results, err))
     except RuntimeError as e:
         print("e2e_ui: Chrome failed: %s" % e)
         return 1
@@ -767,7 +1005,7 @@ def main():
             np += st == "PASS"
             nf += st == "FAIL"
             nn += st == "NOT RUN"
-            print("%-7s %-15s (%s) %s" % (st, where, k, desc))
+            print("%-7s %-24s (%s) %s" % (st, where, k, desc))
         if err:
             print("        %s: %s" % (where, err))
     print("")

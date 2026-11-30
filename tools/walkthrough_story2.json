@@ -1,0 +1,13 @@
+[
+  "menu:story", "check:r.locked:b",
+  "case:story2:a", "next*",
+  "totitle", "menu:story", "check:r.unlocked:b",
+  "case:story2:b", "next*",
+  "check:r.record:key",
+  "focus:judge", "focus:student",
+  "talk:judge:met", "next*",
+  "presentto:student:key", "next*",
+  "presentto:judge:key", "next*",
+  "exit", "next*",
+  "totitle"
+]
