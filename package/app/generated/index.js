@@ -1,1 +1,1 @@
-window.ACEDET_INDEX = {"langs": ["lang/en.js", "lang/it.js"], "art": ["art/art.js"], "packs": [{"dir": "packs/core/", "files": ["pack.js", "text.en.js", "text.it.js"], "kind": "builtin"}], "events": {"status": "none", "fresh": 0}};
+window.ACEDET_INDEX = {"langs": ["lang/en.js", "lang/it.js"], "art": ["art/art.js"], "packs": [{"dir": "packs/core/", "files": ["pack.js", "text.en.js", "text.it.js"], "kind": "builtin"}, {"dir": "packs/story/", "files": ["pack.js", "text.en.js", "text.it.js"], "kind": "builtin"}], "events": {"status": "none", "fresh": 0}};
