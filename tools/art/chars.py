@@ -327,7 +327,6 @@ CHARS = {
                                  "extras": ["hand_head", "sweat"]},
                    }},
 }
-SHARED = ("ace", "judge")
 
 
 def build(char, expr_name, style="pixel"):
@@ -367,7 +366,7 @@ def build_expr(char, expr, style="pixel"):
 
 
 def portraits():
-    """(id, char, expression) for every portrait, shared first."""
+    """(id, char, expression) for every portrait, in CHARS order."""
     out = []
     for char in CHARS:
         for e in CHARS[char]["expr"]:

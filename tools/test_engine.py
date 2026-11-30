@@ -25,7 +25,7 @@ INDEX = {
     "langs": ["../package/app/lang/en.js", "../package/app/lang/it.js"],
     "art": ["../package/app/art/art.js"],
     "packs": [{"dir": "fixtures/mini/", "files": ["pack.js", "art.js", "text.en.js", "text.it.js"]},
-              {"dir": "../package/app/packs/core/", "files": ["pack.js", "art.js", "text.en.js", "text.it.js"]}],
+              {"dir": "../package/app/packs/core/", "files": ["pack.js", "text.en.js", "text.it.js"]}],
 }
 
 # The design's UI string keys (design.md, "lang/<code>.js").

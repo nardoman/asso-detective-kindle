@@ -4,10 +4,8 @@
 Usage: make_art.py [--style pixel|silhouette] [--preview]
 
 Draws every background, portrait, evidence icon and still at base resolution
-(16 greys), saves each one as palette PNGs at scales 2-8 and writes the art
-manifests:
-  package/app/art/<id>@<s>.png + art.js            shared: courtroom, Ace, judge, stills
-  package/app/packs/core/art/<id>@<s>.png + art.js case 1: locations, cast, evidence
+(16 greys), saves each one as palette PNGs at scales 2-10 and writes the shared
+art manifest: package/app/art/<id>@<s>.png + art.js (every built-in image).
 It also writes the library cover (package/app/icon.png, docs/images/cover.png)
 and the '# Icon:' line of package/scriptlet/acedetective.sh. --preview adds the
 labelled contact sheets docs/images/art/sheet-*.png (scale 4). --style
@@ -30,9 +28,6 @@ from art.pix import SCALES, check_png, write_bytes  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, "package", "app")
 SHARED_DIR = os.path.join(APP, "art")
-PACK_ID = "core"
-PACK_DIR = os.path.join(APP, "packs", PACK_ID)
-PACK_ART = os.path.join(PACK_DIR, "art")
 ICON = os.path.join(APP, "icon.png")
 SCRIPTLET = os.path.join(ROOT, "package", "scriptlet", "acedetective.sh")
 DOCS = os.path.join(ROOT, "docs", "images")
@@ -60,20 +55,18 @@ SHOUTS = {
 
 
 def build_all(style):
-    """[(id, kind, canvas, shared?)] in a fixed order."""
+    """[(id, kind, canvas)] in a fixed order."""
     out = []
     for name, fn in bgs.SHARED.items():
-        out.append((name, "bg", fn(), True))
-    for name, fn in bgs.PACK.items():
-        out.append((name, "bg", fn(), False))
+        out.append((name, "bg", fn()))
     for pid, char, expr in chars.portraits():
-        out.append((pid, "portrait", chars.build(char, expr, style), char in chars.SHARED))
+        out.append((pid, "portrait", chars.build(char, expr, style)))
     for name in items.ITEMS:
-        out.append((name, "item", items.build(name, style), False))
+        out.append((name, "item", items.build(name, style)))
     for name in stills.STILLS:
-        out.append((name, "still", stills.build(name, style), True))
+        out.append((name, "still", stills.build(name, style)))
     if style == "silhouette":
-        for _, kind, cv, _ in out:
+        for _, kind, cv in out:
             if kind == "bg":
                 cv.reduce([0, 8, 15])
     return out
@@ -88,11 +81,11 @@ def check_all(art):
         for e in exprs:
             if "p_%s_%s" % (char, e) not in ids:
                 problems.append("missing portrait p_%s_%s" % (char, e))
-    for name in EXPECTED_ITEMS + list(bgs.SHARED) + list(bgs.PACK) + list(stills.STILLS):
+    for name in EXPECTED_ITEMS + list(bgs.SHARED) + list(stills.STILLS):
         if name not in ids:
             problems.append("missing art " + name)
     sizes = {"bg": (150, 100), "portrait": (64, 88), "item": (24, 24), "still": (150, 200)}
-    for name, kind, cv, _ in art:
+    for name, kind, cv in art:
         if (cv.w, cv.h) != sizes[kind]:
             problems.append("%s: size %dx%d, expected %dx%d" % ((name, cv.w, cv.h) + sizes[kind]))
         bad = cv.bad_values()
@@ -129,28 +122,23 @@ def write_manifest(path, obj):
 
 def write_art(art):
     problems = []
-    keep = {SHARED_DIR: set(), PACK_ART: set()}
-    shared_items, pack_items = {}, {}
+    keep = set()
+    items_ = {}
     n = 0
-    for name, kind, cv, shared in art:
-        out_dir = SHARED_DIR if shared else PACK_ART
-        paths = cv.save_scales(name, out_dir, SCALES)
+    for name, kind, cv in art:
+        paths = cv.save_scales(name, SHARED_DIR, SCALES)
         for s, p in zip(SCALES, paths):
-            keep[out_dir].add(os.path.basename(p))
+            keep.add(os.path.basename(p))
             problems += check_png(p, cv.w, cv.h, s)
             n += 1
-        (shared_items if shared else pack_items)[name] = manifest_item(cv)
-    for d, names in keep.items():
-        for nm in sorted(os.listdir(d)):
-            if nm.endswith(".png") and nm not in names:
-                os.remove(os.path.join(d, nm))
-                print("removed stale %s" % os.path.join(d, nm))
+        items_[name] = manifest_item(cv)
+    for nm in sorted(os.listdir(SHARED_DIR)):
+        if nm.endswith(".png") and nm not in keep:
+            os.remove(os.path.join(SHARED_DIR, nm))
+            print("removed stale %s" % os.path.join(SHARED_DIR, nm))
     write_manifest(os.path.join(SHARED_DIR, "art.js"),
-                   {"dir": "art/", "scales": SCALES, "items": shared_items})
-    write_manifest(os.path.join(PACK_DIR, "art.js"),
-                   {"pack": PACK_ID, "dir": "art/", "scales": SCALES, "items": pack_items})
-    return n, len(shared_items), len(pack_items), problems
-
+                   {"dir": "art/", "scales": SCALES, "items": items_})
+    return n, problems
 
 def write_cover(title):
     img = cover.draw_cover(title)
@@ -232,7 +220,7 @@ def write_sheets(art):
     by_id = {a[0]: a for a in art}
     s = PREVIEW_SCALE
     out = []
-    bg_ids = list(bgs.SHARED) + list(bgs.PACK)
+    bg_ids = list(bgs.SHARED)
     sheet = grid([(n, bg_tile(by_id[n][2])) for n in bg_ids], 3)
     out.append(("sheet-backgrounds.png", sheet))
     tiles = []
@@ -276,7 +264,7 @@ def main(argv):
         print("make_art: %d problem(s)" % len(problems))
         print("\n".join(problems))
         return 1
-    n, n_shared, n_pack, problems = write_art(art)
+    n, problems = write_art(art)
     by_id = {a[0]: a for a in art}
     problems += write_cover(by_id["st_title"][2])
     sheets = write_sheets(art) if args.preview else []
@@ -284,8 +272,8 @@ def main(argv):
         print("make_art: %d problem(s)" % len(problems))
         print("\n".join(problems))
         return 1
-    print("make_art (%s): %d images x %d scales = %d files (%d shared, %d in pack %s)"
-          % (args.style, len(art), len(SCALES), n, n_shared, n_pack, PACK_ID))
+    print("make_art (%s): %d images x %d scales = %d files in %s"
+          % (args.style, len(art), len(SCALES), n, SHARED_DIR))
     if sheets:
         print("plus %d sheets:" % len(sheets))
         for p in sheets:

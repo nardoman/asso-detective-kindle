@@ -14,7 +14,7 @@ from PIL import Image, ImageChops, ImageDraw
 
 GREYS = [i * 17 for i in range(16)]
 TRANSPARENT = 16
-SCALES = [2, 3, 4, 5, 6, 7, 8]
+SCALES = [2, 3, 4, 5, 6, 7, 8, 9, 10]
 K, W = 0, 15
 
 

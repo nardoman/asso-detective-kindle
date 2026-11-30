@@ -120,7 +120,7 @@ def papers(cv, x, y, n):
         cv.rect(x + k * 2, y - k * 2, 14, 4, fill=W, outline=K)
 
 
-# ---- the courtroom (shared) ----
+# ---- the courtroom ----
 def court_defense():
     cv = Canvas(BW, BH, 8)
     court_wall(cv, PANEL, 5, 9)
@@ -186,7 +186,7 @@ def court_judge():
     return cv
 
 
-# ---- case 1 locations (pack core) ----
+# ---- case 1 locations ----
 def bg_visit():
     cv = Canvas(BW, BH, 11)
     cv.pattern_fill(0, 0, BW, 60, [[11, 11, 11, 11, 11, 11, 11, 10]])
@@ -402,8 +402,6 @@ SHARED = {
     "court_prosecution": court_prosecution,
     "court_witness": court_witness,
     "court_judge": court_judge,
-}
-PACK = {
     "bg_visit": bg_visit,
     "bg_manuscripts": bg_manuscripts,
     "bg_booth": bg_booth,

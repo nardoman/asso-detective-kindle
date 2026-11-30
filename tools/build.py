@@ -50,7 +50,8 @@ SIZE_WARN = 10 * 1024 * 1024
 REQUIRED_MEMBERS = ["manifest.json", "install.sh", "launch.sh", "uninstall.sh", "scriptlet/acedetective.sh",
                     "app/index.html", "app/config.xml", "app/js/engine.js", "app/js/registry.js",
                     "app/js/ui.js", "app/lang/it.js", "app/lang/en.js", "app/art/art.js",
-                    "app/art/st_ace@4.png", "app/packs/core/pack.js", "app/packs/core/art.js",
+                    "app/art/st_ace@4.png", "app/art/bg_visit@6.png", "app/art/p_ace_normal@10.png",
+                    "app/packs/core/pack.js",
                     "app/packs/core/text.it.js", "app/packs/core/text.en.js"]
 FORBIDDEN_PREFIXES = ["tools/", "content/", "docs/"]
 PACK_PREFIX = "ACEDET.addPack("

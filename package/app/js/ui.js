@@ -109,7 +109,7 @@
   /* ---------- layout ---------- */
 
   function artScales() {
-    var s = A.art && isArray(A.art.scales) && A.art.scales.length ? A.art.scales.slice(0) : [2, 3, 4, 5, 6, 7, 8];
+    var s = A.art && isArray(A.art.scales) && A.art.scales.length ? A.art.scales.slice(0) : [2, 3, 4, 5, 6, 7, 8, 9, 10];
     s.sort(function (a, b) { return a - b; });
     return s;
   }

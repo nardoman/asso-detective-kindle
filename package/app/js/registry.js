@@ -301,7 +301,10 @@
       }
       var entry = { dir: pid === null ? json.dir : (D.packs[pid].dir || '') + json.dir, scales: json.scales.slice(0), items: items };
       if (pid === null) D.art = entry;
-      else D.packArt[pid] = entry;
+      else {
+        if (D.art && D.art.scales.join(',') !== entry.scales.join(',')) log(tag + ': scales differ from the shared art');
+        D.packArt[pid] = entry;
+      }
       return true;
     } catch (e) {
       log('art rejected: ' + e);
