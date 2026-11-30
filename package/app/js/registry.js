@@ -483,10 +483,11 @@
     var art = isArray(index.art) ? index.art : [];
     var packs = isArray(index.packs) ? index.packs : [];
     var ev = index.events;
-    if (own(index, 'events')) {
-      if (isObj(ev) && typeof ev.status === 'string' && own(EVENT_STATUS, ev.status) &&
-          isInt(ev.fresh) && ev.fresh >= 0 && ev.fresh <= MAX_FRESH) D.events = { status: ev.status, fresh: ev.fresh };
-      else log('index: bad events status, using none');
+    if (isObj(ev) && typeof ev.status === 'string' && own(EVENT_STATUS, ev.status) &&
+        isInt(ev.fresh) && ev.fresh >= 0 && ev.fresh <= MAX_FRESH) D.events = { status: ev.status, fresh: ev.fresh };
+    else {
+      if (own(index, 'events')) log('index: bad events status, using none');
+      D.events = { status: 'none', fresh: 0 };
     }
     for (i = 0; i < langs.length; i++) if (typeof langs[i] === 'string') steps.push({ src: langs[i], group: -1 });
     for (i = 0; i < art.length; i++) if (typeof art[i] === 'string') steps.push({ src: art[i], group: -1 });

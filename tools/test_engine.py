@@ -25,7 +25,27 @@ INDEX = {
     "langs": ["../package/app/lang/en.js", "../package/app/lang/it.js"],
     "art": ["../package/app/art/art.js"],
     "packs": [{"dir": "fixtures/mini/", "files": ["pack.js", "art.js", "text.en.js", "text.it.js"]},
-              {"dir": "../package/app/packs/core/", "files": ["pack.js", "text.en.js", "text.it.js"]}],
+              {"dir": "../package/app/packs/core/", "files": ["pack.js", "text.en.js", "text.it.js"]},
+              {"dir": "fixtures/story2/", "files": ["pack.js", "text.en.js", "text.it.js"], "kind": "usb"}],
+}
+
+# A pack file served as a data: URL. D.load appends the file name to the dir,
+# so the payload ends with '//' and the name lands in a comment.
+def data_dir(js):
+    from urllib.parse import quote
+    return "data:text/javascript;charset=utf-8," + quote(js + "//", safe="")
+
+
+KIND_INDEX = {
+    "events": {"status": "cached", "fresh": 2},
+    "packs": [
+        {"dir": data_dir('ACEDET.addPack({"format": 1, "id": "kind_k", "version": [1, 0, 0], "cases": []});'),
+         "files": ["pack.js"], "kind": "kpm"},
+        {"dir": data_dir('ACEDET.addPack({"format": 1, "id": "kind_w", "version": [1, 0, 0], "cases": []});'),
+         "files": ["pack.js"], "kind": "weird"},
+        {"dir": data_dir('ACEDET.addPack({"format": 1, "id": "kind_n", "version": [1, 0, 0], "cases": []});'),
+         "files": ["pack.js"]},
+    ],
 }
 
 # The design's UI string keys (design.md, "lang/<code>.js").
@@ -317,6 +337,159 @@ CHECKS = [
         if (r.state !== before || before.mode !== 'investigate') return 'state changed';
         if (msgs.length !== 1 || msgs[0].indexOf('script loop in loop_a') !== 0) return JSON.stringify(msgs);
         return true;"""),
+    # Story mode (fixture tools/fixtures/story2/: story s2 = episodes a, b).
+    ("carry validation", r"""
+        var E = ACEDET.engine, b = ACEDET.getCase('story2', 'b'), c, err, i;
+        if (!b) return 'story2/b not registered';
+        if (E.validateCase(b, ACEDET.artLookup('story2')) !== null) return 'b invalid: ' + E.validateCase(b, null);
+        var bad = [
+          [{ev: ['ghost']}, 'carry: unknown evidence ghost'], [{ev: ['key'], extra: []}, 'carry: unknown key extra'],
+          [{flags: ['met', 'met']}, 'carry: bad flags id met'], [{flags: ['Bad Flag']}, 'carry: bad flags id'],
+          [{ev: 'key'}, 'carry: bad ev'], [['key'], 'bad carry']];
+        for (i = 0; i < bad.length; i++) {
+          c = T.copy(b); c.carry = bad[i][0];
+          err = E.validateCase(c, null);
+          if (!err || err.indexOf(bad[i][1]) !== 0) return JSON.stringify(bad[i][0]) + ' -> ' + err;
+        }
+        c = T.copy(b); c.carry = {};
+        if (E.validateCase(c, null) !== null) return 'empty carry rejected';
+        c = T.copy(b); c.locations.lab.idle = 'Bad Key';
+        if (!E.validateCase(c, null)) return 'bad location idle accepted';
+        c = T.copy(b); c.locations.lab.people[1].idle = 'Bad Key';
+        if (!E.validateCase(c, null)) return 'bad person idle accepted';
+        return true;"""),
+    ("newGame carry filtering", r"""
+        var E = ACEDET.engine, b = T.copy(ACEDET.getCase('story2', 'b')), s;
+        s = E.newGame('story2', b, [1, 0, 0]);
+        if (!T.eq(s.ev, []) || !T.eq(s.flags, {})) return 'no carryIn: ' + JSON.stringify([s.ev, s.flags]);
+        s = E.newGame('story2', b, [1, 0, 0], {ev: ['ghost', 'key', 'key'], flags: ['other', 'met']});
+        if (!T.eq(s.ev, ['key']) || !T.eq(s.flags, {met: true})) return 'filter: ' + JSON.stringify([s.ev, s.flags]);
+        b.evidence.note = {icon: 'ev_list'};
+        b.carry = {ev: ['note', 'key'], flags: []};
+        s = E.newGame('story2', b, [1, 0, 0], {ev: ['key', 'note'], flags: ['met']});
+        if (!T.eq(s.ev, ['key', 'note']) || !T.eq(s.flags, {})) return 'order: ' + JSON.stringify([s.ev, s.flags]);
+        if (ACEDET.messages.length) return JSON.stringify(ACEDET.messages);
+        return true;"""),
+    ("newGame ignores a malformed carryIn with a message", r"""
+        var E = ACEDET.engine, b = ACEDET.getCase('story2', 'b'), s, m, bad = ['junk', {ev: 'key', flags: []}, {ev: ['key']}, {ev: [1], flags: []}], i;
+        var want = ['carry ignored: not an object', 'carry ignored: no ev list', 'carry ignored: no flags list', 'carry ignored: bad ev item'];
+        for (i = 0; i < bad.length; i++) {
+          ACEDET.messages.length = 0;
+          s = E.newGame('story2', b, [1, 0, 0], bad[i]);
+          m = ACEDET.messages.slice();
+          ACEDET.messages.length = 0;
+          if (!s || !T.eq(s.ev, []) || !T.eq(s.flags, {})) return JSON.stringify(bad[i]) + ' state ' + JSON.stringify(s);
+          if (!T.eq(m, [want[i]])) return JSON.stringify(bad[i]) + ' messages ' + JSON.stringify(m);
+        }
+        return true;"""),
+    ("carryOut", r"""
+        var E = ACEDET.engine, a = ACEDET.getCase('story2', 'a'), s = E.newGame('story2', a, [1, 0, 0]), n = 0, r, out;
+        while (s.mode !== 'end') {
+          if (++n > 50) return 'case a did not end (mode ' + s.mode + ')';
+          r = E.act(a, s, {a: 'next'});
+          if (!r.ok) return 'next rejected in mode ' + s.mode;
+          s = r.state;
+        }
+        out = E.carryOut(s);
+        if (!T.eq(out, {ev: ['key'], flags: ['met']})) return JSON.stringify(out);
+        out.ev.push('x');
+        if (s.ev.length !== 1) return 'carryOut shares the evidence list';
+        if (!T.eq(E.carryOut({ev: [], flags: {zed: true, alpha: true}}), {ev: [], flags: ['alpha', 'zed']})) return 'flags not sorted';
+        return true;"""),
+    ("episodeUnlocked truth table", r"""
+        var u = ACEDET.engine.episodeUnlocked, ok = {ev: [], flags: []};
+        var rows = [
+          [0, null, null, false, true], [0, null, null, true, true],
+          [1, 'new', ok, false, false], [1, 'progress', ok, true, false],
+          [1, 'done', null, false, true], [1, 'done', null, true, false], [1, 'done', {ev: []}, true, false],
+          [1, 'done', 'x', true, false], [1, 'done', ok, true, true], [3, 'done', ok, false, true]];
+        for (var i = 0; i < rows.length; i++) {
+          var r = rows[i];
+          if (u(r[0], r[1], r[2], r[3]) !== r[4]) return 'row ' + JSON.stringify(r);
+        }
+        return true;"""),
+    ("stories registered, storyOf, storyLangs, story texts", r"""
+        var R = ACEDET;
+        if (!T.eq(R.packs.story2.stories, [{id: 's2', order: 1, episodes: ['a', 'b']}])) return 'stories ' + JSON.stringify(R.packs.story2.stories);
+        if (!T.eq(R.packs.core.stories, [])) return 'core stories ' + JSON.stringify(R.packs.core.stories);
+        if (!T.eq(R.storyOf('story2', 'b'), {story: 's2', index: 1})) return 'storyOf b ' + JSON.stringify(R.storyOf('story2', 'b'));
+        if (!T.eq(R.storyOf('story2', 'a'), {story: 's2', index: 0})) return 'storyOf a';
+        if (R.storyOf('core', 'c1') !== null || R.storyOf('nopack', 'a') !== null) return 'storyOf of a standalone case';
+        if (!T.eq(R.storyLangs('story2', 's2').slice().sort(), ['en', 'it'])) return 'storyLangs ' + JSON.stringify(R.storyLangs('story2', 's2'));
+        if (!T.eq(R.storyLangs('story2', 'nope'), [])) return 'storyLangs of an unknown story';
+        if (!T.eq(R.texts.story2.en.stories.s2, {title: 'The Two Keys', blurb: 'A tiny two-episode test story.'})) return 'en text ' + JSON.stringify(R.texts.story2.en.stories);
+        if (R.texts.story2.it.stories.s2.title !== 'Le due chiavi') return 'it text';
+        var keep = R.texts.story2.it.stories.s2;
+        delete R.texts.story2.it.stories.s2;
+        var langs = R.storyLangs('story2', 's2');
+        R.texts.story2.it.stories.s2 = keep;
+        if (!T.eq(langs, ['en'])) return 'storyLangs without the it title ' + JSON.stringify(langs);
+        return true;"""),
+    ("story cut, case in two stories, bad story texts", r"""
+        var R = ACEDET, a = T.copy(R.getCase('story2', 'a')), m, want, i, f = T.copy(a);
+        R.messages.length = 0;
+        if (!R.addPack({format: 1, id: 'cut_t', version: [1, 0, 0], cases: [a],
+            stories: [{id: 'x', episodes: ['a', 'zz', 'a']}, {id: 'y', episodes: ['a']}, {id: 'bad', episodes: []}, {id: 'x', episodes: ['a']}]})) return 'addPack failed';
+        if (!T.eq(R.packs.cut_t.stories, [{id: 'x', order: null, episodes: ['a']}])) return 'stories ' + JSON.stringify(R.packs.cut_t.stories);
+        R.addPackText({format: 1, pack: 'cut_t', lang: 'en', name: 'Cut', cases: {},
+            stories: {x: {title: 'X'}, y: {blurb: 'no title'}, z: {title: 5}, w: {title: 'W', blurb: 7}}});
+        if (!T.eq(R.texts.cut_t.en.stories, {x: {title: 'X', blurb: null}})) return 'texts ' + JSON.stringify(R.texts.cut_t.en.stories);
+        f.evidence.key.icon = 'ev_ghost';
+        R.addPack({format: 1, id: 'cut_f', version: [1, 0, 0], cases: [f], stories: [{id: 'f', episodes: ['a']}]});
+        if (R.packs.cut_f.stories.length !== 1) return 'cut_f story lost before finalize';
+        R.finalize();
+        if (R.packs.cut_f.cases.length || R.packs.cut_f.stories.length) return 'finalize kept ' + JSON.stringify(R.packs.cut_f);
+        m = R.messages.slice();
+        R.messages.length = 0;
+        want = ['pack cut_t: story y cut at a: already in story x', 'pack cut_t: story bad dropped: needs 1-20 episodes',
+                'pack cut_t: story x dropped: duplicate id', 'pack cut_t: story x cut at zz', 'pack cut_t: story y dropped: no episodes',
+                'pack text cut_t/en: stories.y dropped: needs a title', 'pack text cut_t/en: stories.z dropped: needs a title',
+                'pack text cut_t/en: stories.w dropped: blurb not a string',
+                'pack cut_f: case a skipped: evidence key: unknown art ev_ghost', 'pack cut_f: story f cut at a', 'pack cut_f: story f dropped: no episodes'];
+        for (i = 0; i < want.length; i++) {
+          var hit = false;
+          for (var j = 0; j < m.length; j++) if (m[j].indexOf(want[i]) === 0) hit = true;
+          if (!hit) return 'no message "' + want[i] + '" in ' + JSON.stringify(m);
+        }
+        return true;"""),
+    ("pack kind from the index", r"""
+        var P = ACEDET.packs;
+        if (P.mini.kind !== 'builtin' || P.core.kind !== 'builtin' || P.story2.kind !== 'usb') return JSON.stringify([P.mini.kind, P.core.kind, P.story2.kind]);
+        if (!T.eq(ACEDET.events, {status: 'none', fresh: 0})) return 'events ' + JSON.stringify(ACEDET.events);
+        return true;"""),
+    ("kind and events from a D.load of an inline index", {"async": r"""
+        ACEDET.messages.length = 0;
+        ACEDET.load(%s, function () {
+          var P = ACEDET.packs, m = ACEDET.messages.slice(), r = true;
+          ACEDET.messages.length = 0;
+          if (!P.kind_k || !P.kind_w || !P.kind_n) r = 'packs not loaded: ' + JSON.stringify(m);
+          else if (P.kind_k.kind !== 'kpm' || P.kind_w.kind !== 'usb' || P.kind_n.kind !== 'builtin') r = 'kinds ' + JSON.stringify([P.kind_k.kind, P.kind_w.kind, P.kind_n.kind]);
+          else if (!T.eq(ACEDET.events, {status: 'cached', fresh: 2})) r = 'events ' + JSON.stringify(ACEDET.events);
+          else if (m.length !== 1 || m[0].indexOf(': unknown kind weird, using usb') < 0) r = 'messages ' + JSON.stringify(m);
+          if (r !== true) { done(r); return; }
+          ACEDET.load({events: {status: 'bogus', fresh: 1}}, function () {
+            var m2 = ACEDET.messages.slice();
+            ACEDET.messages.length = 0;
+            if (!T.eq(ACEDET.events, {status: 'none', fresh: 0})) done('bad events kept ' + JSON.stringify(ACEDET.events));
+            else if (!T.eq(m2, ['index: bad events status, using none'])) done('messages ' + JSON.stringify(m2));
+            else done(true);
+          });
+        });""" % json.dumps(KIND_INDEX)}),
+    ("presentTo the second person runs that person's script", r"""
+        var E = ACEDET.engine, b = ACEDET.getCase('story2', 'b'), s = E.newGame('story2', b, [1, 0, 0], {ev: ['key'], flags: ['met']}), r, v;
+        r = E.act(b, s, {a: 'next'});
+        if (!r.ok) return 'next rejected';
+        s = r.state;
+        v = E.view(b, s);
+        if (v.kind !== 'investigate' || v.loc !== 'lab' || v.people.length !== 2 || v.people[1].who !== 'judge') return 'view ' + JSON.stringify(v);
+        if (!T.eq(v.people[1].topics, [{id: 'met', seen: false}]) || v.people[0].idle !== null || v.idle !== null) return 'people ' + JSON.stringify(v.people);
+        r = E.act(b, s, {a: 'presentTo', who: 'judge', ev: 'key'});
+        v = r.ok && E.view(b, r.state);
+        if (!v || v.kind !== 'say' || v.t !== 'judge_key' || v.who !== 'judge') return 'judge key ' + JSON.stringify(v);
+        r = E.act(b, s, {a: 'presentTo', who: 'student', ev: 'key'});
+        v = r.ok && E.view(b, r.state);
+        if (!v || v.t !== 'student_key' || v.who !== 'student') return 'student key ' + JSON.stringify(v);
+        return true;"""),
     # Smoke checks on the real case 1 (package/app/packs/core/).
     ("c1: validateCase null after finalize", r"""
         var c = ACEDET.getCase('core', 'c1');
@@ -373,9 +546,19 @@ def main():
             time.sleep(0.1)
         c.eval(HELPERS)
         for name, body in CHECKS:
-            expr = "(function () { try {\n%s\n} catch (e) { return 'exception: ' + e; } })()" % body
             try:
-                r = c.eval(expr)
+                if isinstance(body, dict):  # asynchronous: the body calls done(result)
+                    c.eval("window.__done = undefined; (function (done) { try {\n%s\n} catch (e) { done('exception: ' + e); } })"
+                           "(function (r) { window.__done = r; }); true" % body["async"])
+                    deadline = time.time() + 15
+                    while c.eval("window.__done === undefined"):
+                        if time.time() > deadline:
+                            break
+                        time.sleep(0.1)
+                    r = c.eval("window.__done === undefined ? 'timeout' : window.__done")
+                else:
+                    expr = "(function () { try {\n%s\n} catch (e) { return 'exception: ' + e; } })()" % body
+                    r = c.eval(expr)
             except Exception as e:  # CDP or JS syntax error
                 r = "eval error: %s" % e
             if r is True:
