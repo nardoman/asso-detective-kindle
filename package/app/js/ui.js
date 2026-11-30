@@ -9,7 +9,7 @@
 (function (root) {
   var A = root.ACEDET = root.ACEDET || {};
   var doc = root.document;
-  var VERSION = '1.0.0';   /* shown on the title screen; build.py checks it against manifest.json */
+  var VERSION = '1.1.0';   /* shown on the title screen; build.py checks it against manifest.json */
   A.version = VERSION;
   var PFX = 'acedet.v1.';
   var BLACK_MS = 150;      /* black frame before and after a still */

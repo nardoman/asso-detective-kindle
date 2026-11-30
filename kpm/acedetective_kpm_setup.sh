@@ -6,7 +6,7 @@
 # without typing the long URL in the search bar. Needs Wi-Fi. Everything is
 # shown on screen and written to /mnt/us/acedetective/kpm-setup.log.
 KPM=/var/local/kmc/bin/kpm
-URL=https://raw.githubusercontent.com/nardoman/ace-detective/main/kpm/manifest.json
+URL=https://raw.githubusercontent.com/nardoman/asso-detective-kindle/main/kpm/manifest.json
 LOG=/mnt/us/acedetective/kpm-setup.log
 mkdir -p /mnt/us/acedetective
 {

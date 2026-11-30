@@ -726,7 +726,7 @@ def cmd_pack(args):
 KPM_REPO = os.path.join(ROOT, "kpm")
 REPO_INFO = {"id": "nardoman-acedetective", "name": "Ace Detective",
              "description": "Detective Asso / Ace Detective, a comic courtroom adventure for jailbroken Kindles"}
-REPO_URL = "https://raw.githubusercontent.com/nardoman/ace-detective/main/kpm/manifest.json"
+REPO_URL = "https://raw.githubusercontent.com/nardoman/asso-detective-kindle/main/kpm/manifest.json"
 
 
 def kpkg_manifest(path):

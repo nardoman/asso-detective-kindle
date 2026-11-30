@@ -4,6 +4,60 @@ All notable changes to Detective Asso / Ace Detective are listed here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.0] - 2026-11-30
+
+### Added
+
+- Story mode: packs can define stories, ordered lists of episodes that unlock
+  one after the other and can carry evidence and facts forward
+  (`acedet.v1.carry.*`). The new pack `story` ships the story "Asso all'Opera"
+  / "Ace at the Opera" with episode 1, "La bacchetta d'oro" / "The Golden
+  Baton", set after the library case, in Italian and English (300 text blocks
+  per language), with new characters and four new locations.
+- Downloadable events: at launch, with Wi-Fi connected, `launch.sh` fetches
+  `events/index.txt` from this repository (or the URL in
+  `/mnt/us/acedetective/events.conf`, or `url=off`), downloads new event
+  archives within 12 seconds, checks their size, SHA-256 and entries, and
+  caches them in `/mnt/us/acedetective/events/` for offline play.
+  `tools/build.py events` publishes them; the first event is "La torta del
+  giudice" / "The Judge's Cake".
+- The case builder `builder/acedetective-builder.html`: one self-contained
+  HTML file to create, check, import and export case packs, with the
+  built-in cast ready to use, custom characters, hotspots drawn on the
+  background, and image conversion to 16 greys. `tools/build.py builder`
+  assembles it; `build.py base` copies it into `dist/`.
+- Locations with several people: a chip per person chooses who you talk to
+  and present to, and whose portrait is shown.
+- Idle lines: the investigation text box always shows a sentence from the
+  person present or about the place.
+- Title menus Story, Cases and Events, with the events status line.
+- Art scales 9x and 10x for high-resolution Kindles.
+- Tests: `tools/e2e_builder.py`, the story episode, story2 fixture and event
+  runs in `tools/e2e_ui.py`, and the events cases of `tools/test_launch.py`
+  against a local test server.
+
+### Changed
+
+- A bigger scene: 600 px tall on a 600x800 screen (was 500), with the text box
+  allowed to cover a small strip at its bottom.
+- Hotspots are invisible: there are no outlines or "seen" markers; every
+  object can be found in the picture.
+- The library director's four expressions are redrawn so each is clear at a
+  glance.
+- All built-in art is shared (`package/app/art/`), so every pack can use the
+  whole cast and every location. Case 1 is now pack version 1.1.0.
+- The repository moved to <https://github.com/nardoman/asso-detective-kindle>:
+  new KPM repository URL
+  `https://raw.githubusercontent.com/nardoman/asso-detective-kindle/main/kpm/manifest.json`
+  in the setup booklet, `kpm/manifest.json` and the README.
+
+### Fixed
+
+- Present and the portrait now work with the person you choose when a location
+  has several people (before, always the first one).
+- The README now states that case packs and events are executable code to be
+  installed only from trusted sources, and how to turn events off.
+
 ## [1.0.0] - 2026-11-29
 
 ### Added
