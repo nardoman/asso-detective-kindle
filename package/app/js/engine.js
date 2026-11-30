@@ -172,6 +172,11 @@
       if (err) return 'evidence ' + k + ': ' + err;
     }
 
+    if (own(c, 'carry')) {
+      err = vCarry(c);
+      if (err) return err;
+    }
+
     n = 0;
     for (k in c.locations) {
       if (!own(c.locations, k)) continue;
@@ -320,6 +325,24 @@
         if (++total > MAX_STEPS) return 'more than ' + MAX_STEPS + ' steps';
         err = vStep(c.scripts[k][i], c, art, artErr);
         if (err) return 'script ' + k + ' step ' + i + ': ' + err;
+      }
+    }
+    return null;
+  }
+
+  /* carry: {ev: [evidence ids of this case], flags: [flag ids]}, both optional. */
+  function vCarry(c) {
+    var cr = c.carry, k, i, a;
+    if (!isObj(cr)) return 'bad carry';
+    for (k in cr) {
+      if (!own(cr, k)) continue;
+      if (k !== 'ev' && k !== 'flags') return 'carry: unknown key ' + k;
+      a = cr[k];
+      if (!isArray(a)) return 'carry: bad ' + k;
+      if (a.length > MAX_EV) return 'carry: more than ' + MAX_EV + ' ' + k;
+      for (i = 0; i < a.length; i++) {
+        if (!isId(a[i]) || indexOf(a, a[i]) !== i) return 'carry: bad ' + k + ' id ' + a[i];
+        if (k === 'ev' && !own(c.evidence, a[i])) return 'carry: unknown evidence ' + a[i];
       }
     }
     return null;
@@ -572,17 +595,66 @@
     };
   }
 
+  /* The reason a carry record is unusable, or null. */
+  function badCarry(cr) {
+    var k, i, a;
+    if (!isObj(cr)) return 'not an object';
+    for (k in { ev: 1, flags: 1 }) {
+      a = cr[k];
+      if (!isArray(a)) return 'no ' + k + ' list';
+      for (i = 0; i < a.length; i++) if (typeof a[i] !== 'string') return 'bad ' + k + ' item';
+    }
+    return null;
+  }
+
+  /* Copies into st the carried evidence and flags that the case lists. */
+  function takeCarry(c, st, carryIn) {
+    var cr = isObj(c.carry) ? c.carry : {}, want, i, id, err;
+    if (carryIn === undefined || carryIn === null) return;
+    err = badCarry(carryIn);
+    if (err) { log('carry ignored: ' + err); return; }
+    want = isArray(cr.ev) ? cr.ev : [];
+    for (i = 0; i < carryIn.ev.length; i++) {
+      id = carryIn.ev[i];
+      if (indexOf(want, id) >= 0 && own(c.evidence, id) && indexOf(st.ev, id) < 0) st.ev.push(id);
+    }
+    want = isArray(cr.flags) ? cr.flags : [];
+    for (i = 0; i < carryIn.flags.length; i++) {
+      id = carryIn.flags[i];
+      if (indexOf(want, id) >= 0) st.flags[id] = true;
+    }
+  }
+
   /* State after running the start script to its first blocking step, or
-     null when the script loops. pver (optional) is the pack version. */
-  E.newGame = function (packId, c, pver) {
+     null when the script loops. pver (optional) is the pack version;
+     carryIn (optional) is the previous episode's E.carryOut record. */
+  E.newGame = function (packId, c, pver, carryIn) {
     try {
       var st = newState(packId, c, pver);
+      takeCarry(c, st, carryIn);
       startScript(st, c.start, 'inv');
       return run(c, st) ? st : null;
     } catch (e) {
       log('newGame failed: ' + e);
       return null;
     }
+  };
+
+  /* The carry record of a state: its evidence and its set flags (sorted). */
+  E.carryOut = function (st) {
+    var flags = [], k;
+    for (k in st.flags) if (own(st.flags, k)) flags.push(k);
+    flags.sort();
+    return { ev: st.ev.slice(0), flags: flags };
+  };
+
+  /* Episode index (0-based) is playable: the first always; a later one when
+     the previous is done and, if it needs a carry, the record is readable. */
+  E.episodeUnlocked = function (index, prevStatus, prevCarry, needsCarry) {
+    if (index === 0) return true;
+    if (prevStatus !== 'done') return false;
+    if (!needsCarry) return true;
+    return isObj(prevCarry) && isArray(prevCarry.ev) && isArray(prevCarry.flags);
   };
 
   /* A wrong presentation: one credibility point, then the wrong script, or
