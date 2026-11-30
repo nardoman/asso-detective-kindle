@@ -171,6 +171,36 @@ class Chrome:
             raise RuntimeError("no element for " + sel)
         self.click(r[0], r[1])
 
+    def set_file_input(self, sel, paths):
+        """Sets the files of the <input type=file> matching sel (fires its change event)."""
+        root = self.send("DOM.getDocument", {"depth": 0})["root"]["nodeId"]
+        node = self.send("DOM.querySelector", {"nodeId": root, "selector": sel}).get("nodeId")
+        if not node:
+            raise RuntimeError("no element for " + sel)
+        self.send("DOM.setFileInputFiles", {"nodeId": node, "files": [os.path.abspath(p) for p in paths]})
+
+    def set_downloads(self, path):
+        """Downloads go to path without a prompt."""
+        os.makedirs(path, exist_ok=True)
+        p = {"behavior": "allow", "downloadPath": os.path.abspath(path)}
+        try:
+            self.send("Browser.setDownloadBehavior", p)
+        except RuntimeError:
+            self.send("Page.setDownloadBehavior", p)
+
+    def drag(self, x0, y0, x1, y1, steps=6):
+        """Left-button drag from (x0, y0) to (x1, y1) in CSS pixels of the viewport."""
+        self.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x0, "y": y0})
+        self.send("Input.dispatchMouseEvent", {"type": "mousePressed", "x": x0, "y": y0, "button": "left", "clickCount": 1})
+        for i in range(1, steps + 1):
+            self.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x0 + (x1 - x0) * i / steps,
+                                                   "y": y0 + (y1 - y0) * i / steps, "button": "left", "buttons": 1})
+        self.send("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": x1, "y": y1, "button": "left", "clickCount": 1})
+
+    def type_text(self, text):
+        """Types text into the focused element (replaces its selection)."""
+        self.send("Input.insertText", {"text": text})
+
     def screenshot(self, path):
         r = self.send("Page.captureScreenshot", {"format": "png"})
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)

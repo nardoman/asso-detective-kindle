@@ -1,0 +1,10 @@
+[
+  "menu:cases", "case:bt:b1", "next*",
+  "talk:baker:flour", "next*",
+  "examine:oven", "next*",
+  "presentto:baker:bread", "next*",
+  "exit", "next*",
+  "present:bread@ce1.s2", "next*",
+  "demand:bread", "nextto:notguilty", "check:l.still",
+  "next*", "check:l.end"
+]
