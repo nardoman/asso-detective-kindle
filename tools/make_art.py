@@ -7,7 +7,9 @@ Draws every background, portrait, evidence icon and still at base resolution
 (16 greys), saves each one as palette PNGs at scales 2-10 and writes the shared
 art manifest: package/app/art/<id>@<s>.png + art.js (every built-in image).
 It also writes the library cover (package/app/icon.png, docs/images/cover.png)
-and the '# Icon:' line of package/scriptlet/acedetective.sh. --preview adds the
+and the '# Icon:' line of package/scriptlet/acedetective.sh, and the builder
+catalogue tools/builder/catalog.json (scales, the ready-made cast from
+chars.CAST, every shared art item). --preview adds the
 labelled contact sheets docs/images/art/sheet-*.png (scale 4; sheet-hotspots.png
 outlines every hotspot, which the game never shows; the portrait sheet is split
 into sheet-portraits-1.png, -2.png, ... when taller than 4000 px) and
@@ -46,6 +48,8 @@ MIN_SPOT = 8
 MAX_SPOT_Y = 80          # the text box may cover the bottom 15 rows (30 when the bar wraps)
 EXPR_SCALE = 6
 BEFORE_AFTER_REV = "0aec2ff"
+CATALOG = os.path.join(ROOT, "tools", "builder", "catalog.json")
+TEXT_PACKS = ("core", "story")   # packs whose text chars names must equal chars.CAST
 
 EXPECTED_PORTRAITS = {
     "ace": ["normal", "confident", "sweat", "point"],
@@ -127,7 +131,56 @@ def check_all(art):
                     problems.append("%s: spots %s and %s overlap or touch" % (name, a, b))
     for char in chars.DISTINCT:
         problems += check_distinct(char)
+    problems += check_cast()
     return problems
+
+
+def check_cast():
+    """Every portrait character has a CAST entry, and every CAST name equals the
+    chars name the built-in packs' text files give it."""
+    problems = []
+    for char in chars.CHARS:
+        if char not in chars.CAST:
+            problems.append("character %s has portraits but no CAST entry in chars.py" % char)
+    for char in chars.CAST:
+        if char not in chars.CHARS:
+            problems.append("CAST entry %s has no portraits" % char)
+    for pack in TEXT_PACKS:
+        for path in sorted(glob.glob(os.path.join(APP, "packs", pack, "text.*.js"))):
+            with open(path, encoding="utf-8", newline="") as f:
+                text = f.read()
+            pre, suf = "ACEDET.addPackText(", ");\n"
+            if not (text.startswith(pre) and text.endswith(suf)):
+                problems.append("%s: not a text data file" % path)
+                continue
+            data = json.loads(text[len(pre):-len(suf)])
+            lang = data.get("lang")
+            for cid, c in sorted((data.get("cases") or {}).items()):
+                for char, name in sorted((c.get("chars") or {}).items()):
+                    cast = chars.CAST.get(char)
+                    if cast and cast["names"].get(lang) != name:
+                        problems.append("CAST %s name %s is %r, packs/%s/%s case %s says %r"
+                                        % (char, lang, cast["names"].get(lang), pack,
+                                           os.path.basename(path), cid, name))
+    return problems
+
+
+def write_catalog(art):
+    """tools/builder/catalog.json: the scales, the ready-made cast and every shared art item."""
+    kinds = {"bg": "bg", "portrait": "portrait", "item": "icon", "still": "still"}
+    cat = {"scales": SCALES, "chars": {}, "art": {}}
+    for char, c in chars.CAST.items():
+        cat["chars"][char] = {"role": c["role"], "seat": c["seat"], "names": dict(c["names"]),
+                              "x": list(chars.CHARS[char]["expr"])}
+    for name, kind, cv in art:
+        it = {"kind": kinds[kind], "w": cv.w, "h": cv.h}
+        if cv.spots:
+            it["spots"] = {k: list(v) for k, v in cv.spots.items()}
+        cat["art"][name] = it
+    text = json.dumps(cat, sort_keys=True) + "\n"
+    os.makedirs(os.path.dirname(CATALOG), exist_ok=True)
+    write_bytes(CATALOG, text.encode("utf-8"))
+    return CATALOG
 
 
 def check_distinct(char):
@@ -364,6 +417,7 @@ def main(argv):
         print("\n".join(problems))
         return 1
     n, problems = write_art(art)
+    catalog = write_catalog(art)
     by_id = {a[0]: a for a in art}
     problems += write_cover(by_id["st_title"][2])
     sheets = write_sheets(art) if args.preview else []
@@ -373,6 +427,7 @@ def main(argv):
         return 1
     print("make_art (%s): %d images x %d scales = %d files in %s"
           % (args.style, len(art), len(SCALES), n, SHARED_DIR))
+    print("wrote %s (%d characters)" % (catalog, len(chars.CAST)))
     if sheets:
         print("plus %d sheets:" % len(sheets))
         for p in sheets:

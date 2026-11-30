@@ -509,6 +509,29 @@ CHARS = {
 }
 DISTINCT = ("director", "singer", "tenor", "stagemanager", "prompter")
 
+# The builder's ready-made cast: role (protagonist | antagonist | other), default
+# seat and the names used by the built-in packs (make_art.py checks them against
+# packs/core and packs/story text files and writes tools/builder/catalog.json).
+CAST = {
+    "ace": {"role": "protagonist", "seat": "defense", "names": {"it": "Asso", "en": "Ace"}},
+    "student": {"role": "protagonist", "seat": "defense",
+                "names": {"it": "Timo Arrossi", "en": "Rufus Blush"}},
+    "singer": {"role": "protagonist", "seat": "defense",
+               "names": {"it": "Rina Gorgheggi", "en": "Carrie Oakey"}},
+    "prosecutor": {"role": "antagonist", "seat": "prosecution",
+                   "names": {"it": "Melo Drammi", "en": "Max Drama"}},
+    "custodian": {"role": "antagonist", "seat": "witness",
+                  "names": {"it": "Nino Lanterna", "en": "Al Knight"}},
+    "tenor": {"role": "antagonist", "seat": "witness",
+              "names": {"it": "Ugo Acuti", "en": "Lance Vibrato"}},
+    "prompter": {"role": "antagonist", "seat": "witness",
+                 "names": {"it": "Gaspare Imbeccata", "en": "Phil Inn"}},
+    "judge": {"role": "other", "seat": "judge", "names": {"it": "Giusto Martelli", "en": "Justin Case"}},
+    "director": {"role": "other", "seat": "witness", "names": {"it": "Dora Silenzi", "en": "Shelley Hush"}},
+    "stagemanager": {"role": "other", "seat": "witness",
+                     "names": {"it": "Rita Sipari", "en": "Stella Wings"}},
+}
+
 
 def build(char, expr_name, style="pixel"):
     return build_expr(char, CHARS[char]["expr"][expr_name], style)
