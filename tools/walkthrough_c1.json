@@ -1,7 +1,8 @@
 [
   "check:a", "shot:title",
-  "case:core:c1", "check:b", "next*",
+  "case:core:c1", "check:b", "shot:dialogue", "next*",
   "shot:investigation",
+  "open:examine", "shot:examine", "open:examine",
   "open:talk", "shot:talk", "talk:student:argument", "next*", "check:d.topic",
   "talk:student:scarf", "next*",
   "talk:student:leaving", "next*",

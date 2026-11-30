@@ -6,9 +6,10 @@ Usage: e2e_ui.py [--docs] [--shots DIR] [--scratch DIR]
 Plays case 1 through the real UI, following tools/walkthrough_c1.json. Taps
 go through the language-neutral DOM contract (screen ids, data-act, data-id).
 Runs, each with a fresh localStorage:
-  600x800 dpr 1, Italian and English: the whole case with checks (a)-(m)
-  1236x1648 dpr 1, English: title, investigation, court record, CE; check (m)
-  300x400 dpr 2, English: investigation; check (m)
+  600x800 dpr 1, Italian and English: the whole case with checks (a)-(q)
+  1236x1648 dpr 1, English: title, investigation, court record, CE; checks (m), (q)
+  1072x1448 dpr 1, English: title, investigation, CE; checks (m), (q)
+  300x400 dpr 2, English: investigation; checks (m), (q)
 Checks:
   (a) the title lists the case with IT and EN tags
   (b) the prologue text equals text.<lang>.js pro_1
@@ -25,10 +26,18 @@ Checks:
   (m) on every screen: no overflow, no undefined/NaN/{x}, no ACEDET.messages,
       no JS errors, only file: resources, and every visible img is crisp
       (naturalWidth == round(rendered width * dpr))
+  (o) in examine mode every hotspot is invisible (no border, no outline,
+      transparent background), at every location (checked on the first visit)
+  (p) #inv-text holds the person's or the location's idle line (or the
+      idlePerson / idleEmpty fallback) at every location, and examineHint in
+      examine mode
+  (q) on say, investigation, talk, CE and demand screens #scene is the run's
+      scene_h tall and the box content holds a name plate and 3 lines; the
+      other runs check scene_h on their investigation shot
 A run stops at its first failure; its remaining checks are NOT RUN.
-Screenshots: <shots>/<w>x<h>-<lang>-<screen>.png. With --docs the 600x800 shots of
-title, investigation, talk, record, ce, still, gameover and verdict are copied to
-docs/images/screens/ as soon as each one is taken.
+Screenshots: <shots>/<w>x<h>-<lang>-<screen>.png. With --docs the 600x800 shots
+named in DOC_SHOTS are copied to docs/images/screens/ as soon as each one is
+taken, and older 600x800 doc shots with other names are deleted.
 Prints the PASS/FAIL list and exits 1 on any FAIL.
 """
 import argparse
@@ -49,7 +58,10 @@ ROOT = os.path.dirname(TOOLS)
 APP = os.path.join(ROOT, "package", "app", "index.html")
 WALK = os.path.join(TOOLS, "walkthrough_c1.json")
 DOCS = os.path.join(ROOT, "docs", "images", "screens")
-DOC_SHOTS = ("title", "investigation", "talk", "record", "ce", "still", "gameover", "verdict")
+DOC_SHOTS = ("title", "menu-story", "menu-cases", "menu-events", "dialogue", "investigation", "examine", "talk",
+             "record", "ce", "still", "gameover", "verdict")
+DOC_RX = re.compile(r"^600x800-[a-z]+-(.+)\.png$")
+Q_SCREENS = ("say", "investigate", "talk", "ce", "demand")
 PFX = "acedet.v1."
 PACK, CASE = "core", "c1"
 NEXT_MAX = 300
@@ -68,16 +80,41 @@ CHECKS = [
     ("k", "game over at credibility 0; Retry gives 5 at CE4 statement 1"),
     ("l", "NOT GUILTY still, end screen, 'solved' on the title"),
     ("m", "check G and crisp images on every screen"),
+    ("o", "hotspots are invisible in examine mode at every location"),
+    ("p", "the investigation box shows the idle line or fallback, examineHint in examine mode"),
+    ("q", "scene height and a box holding a plate and 3 lines"),
 ]
 PARTS = {"d": {"topic", "present"}, "f": {"no", "yes"}, "i": {"soft", "reveal"}, "k": {"over", "retry"},
          "l": {"still", "end", ""}}
 
 RUNS = [
-    {"w": 600, "h": 800, "dpr": 1, "lang": "it", "full": True},
-    {"w": 600, "h": 800, "dpr": 1, "lang": "en", "full": True},
-    {"w": 1236, "h": 1648, "dpr": 1, "lang": "en", "full": False, "shots": ["title", "investigation", "record", "ce"]},
-    {"w": 300, "h": 400, "dpr": 2, "lang": "en", "full": False, "shots": ["investigation"]},
+    {"w": 600, "h": 800, "dpr": 1, "lang": "it", "full": True, "scene_h": 600},
+    {"w": 600, "h": 800, "dpr": 1, "lang": "en", "full": True, "scene_h": 600},
+    {"w": 1236, "h": 1648, "dpr": 1, "lang": "en", "full": False, "scene_h": 1000,
+     "shots": ["title", "investigation", "record", "ce"]},
+    {"w": 1072, "h": 1448, "dpr": 1, "lang": "en", "full": False, "scene_h": 1000,
+     "shots": ["title", "investigation", "ce"]},
+    {"w": 300, "h": 400, "dpr": 2, "lang": "en", "full": False, "scene_h": 250, "shots": ["investigation"]},
 ]
+
+# (o): problems of the hotspot tap areas on screen (they must be invisible).
+HOT_STYLE = r"""(function(){var a=document.querySelectorAll('.hot'),p=[],i,s,k,sides=['Top','Right','Bottom','Left'];
+  if(!a.length)p.push('no .hot element');
+  for(i=0;i<a.length;i++){s=getComputedStyle(a[i]);
+    for(k=0;k<4;k++)if(s['border'+sides[k]+'Style']!=='none'&&parseFloat(s['border'+sides[k]+'Width'])!==0)
+      p.push(a[i].getAttribute('data-id')+': border '+sides[k]+' '+s['border'+sides[k]+'Style']);
+    if(s.outlineStyle!=='none')p.push(a[i].getAttribute('data-id')+': outline '+s.outlineStyle);
+    if(s.backgroundColor!=='rgba(0, 0, 0, 0)')p.push(a[i].getAttribute('data-id')+': background '+s.backgroundColor);
+    if(s.backgroundImage!=='none')p.push(a[i].getAttribute('data-id')+': background image');}
+  return p;})()"""
+# (q): the scene height and the box content height against a plate and 3 lines.
+BOX_GEO = r"""(function(){var sc=document.getElementById('scene'),bw=document.getElementById('boxwrap'),tb,cs,B;
+  if(!sc)return {err:'no #scene'};
+  if(!bw)return {err:'no #boxwrap'};
+  tb=bw.querySelector('.tbox');if(!tb)return {err:'no .tbox in #boxwrap'};
+  cs=getComputedStyle(tb);B=parseFloat(document.getElementById('app').style.fontSize);
+  return {scene:sc.getBoundingClientRect().height,content:tb.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom),
+          need:Math.round(B*1.5)+3*parseFloat(cs.lineHeight)};})()"""
 
 HOOK = ("window.__errs=[];window.onerror=function(m,u,l){window.__errs.push(String(m)+' @'+u+':'+l);};true")
 
@@ -137,6 +174,9 @@ class Run:
         self.cred_before = None
         self.last_present = None
         self.taken = []
+        self.inspected = set()   # locations checked by (o) and (p)
+        self.q_seen = set()      # screens checked by (q)
+        self.inspecting = False
 
     # ---------- page helpers ----------
     def ev(self, expr):
@@ -179,6 +219,65 @@ class Run:
             self.wait("!!document.getElementById('shout')", "the shout")
         self.wait(IMGS_DONE, "images")
         self.g()
+        self.auto_checks()
+
+    # ---------- checks (o), (p), (q), run on every settled screen of a full run ----------
+    def auto_checks(self):
+        if not self.cfg["full"] or self.inspecting:
+            return
+        s = self.screen()
+        examining = self.exists("[data-act=hot0]")
+        if s in Q_SCREENS and not examining:
+            self.check_box(s)
+        if s == "investigate" and not examining:
+            loc = self.state()["loc"]
+            if loc not in self.inspected:
+                self.inspected.add(loc)
+                self.inspecting = True
+                try:
+                    self.inspect_location(loc)
+                finally:
+                    self.inspecting = False
+
+    def check_box(self, s):
+        q = self.ev(BOX_GEO)
+        if q.get("err"):
+            raise Fail("(q) on %s: %s" % (s, q["err"]), "q")
+        if q["scene"] != self.cfg["scene_h"]:
+            raise Fail("(q) on %s: #scene is %s px tall, expected %s" % (s, q["scene"], self.cfg["scene_h"]), "q")
+        if q["content"] < q["need"]:
+            raise Fail("(q) on %s: box content %s px < plate + 3 lines = %s px" % (s, q["content"], q["need"]), "q")
+        self.q_seen.add(s)
+
+    def idle_expected(self, loc):
+        L = self.case["locations"][loc]
+        lines = self.T["lines"]
+        people = L.get("people") or []
+        if people:
+            p = people[0]
+            if p.get("idle") in lines:
+                return lines[p["idle"]]
+            return fmt(self.S["idlePerson"], {"name": self.T["chars"][p["who"]]})
+        if L.get("idle") in lines:
+            return lines[L["idle"]]
+        return self.S["idleEmpty"]
+
+    def inspect_location(self, loc):
+        want, got = self.idle_expected(loc), self.text("#inv-text")
+        if norm(got) != norm(want):
+            raise Fail("(p) at %s: #inv-text %r, expected %r" % (loc, got, want), "p")
+        self.click("[data-act=examine]")
+        if not self.exists("[data-act=hot0]"):
+            raise Fail("(o) at %s: examine mode shows no tap areas" % loc, "o")
+        p = self.ev(HOT_STYLE)
+        if p:
+            raise Fail("(o) at %s: %s" % (loc, "; ".join(p)), "o")
+        got = self.text("#inv-text")
+        if norm(got) != norm(self.S["examineHint"]):
+            raise Fail("(p) at %s in examine mode: #inv-text %r" % (loc, got), "p")
+        self.click("[data-act=examine]")
+        if self.exists("[data-act=hot0]"):
+            raise Fail("(o) at %s: examine mode did not close" % loc, "o")
 
     def g(self):
         p = self.ev(CHECK_G)
@@ -225,6 +324,10 @@ class Run:
         self.settle()
         fn = "%dx%d-%s-%s.png" % (self.w, self.h, self.lang, name)
         path = os.path.join(self.shots, fn)
+        if name == "investigation":
+            h = self.ev("(function(){var e=document.getElementById('scene');return e?e.getBoundingClientRect().height:null;})()")
+            if h != self.cfg["scene_h"]:
+                raise Fail("(q) investigation: #scene is %s px tall, expected %s" % (h, self.cfg["scene_h"]), "q")
         self.c.screenshot(path)
         self.taken.append(name)
         if self.docs and (self.w, self.h, self.dpr) == (600, 800, 1) and name in DOC_SHOTS:
@@ -593,6 +696,17 @@ def play(r, walk, results):
         missing = [s for s in want_shots if s not in r.taken]
         if missing:
             raise Fail("shots not taken: %s" % ", ".join(missing), "m")
+        if "investigation" in r.taken:
+            results["q"] = "PASS"
+        return
+    locs = set(r.case["locations"])
+    for k in ("o", "p"):
+        if r.inspected != locs:
+            raise Fail("(%s) locations never visited: %s" % (k, ", ".join(sorted(locs - r.inspected))), k)
+        results[k] = "PASS"
+    if not set(Q_SCREENS) <= r.q_seen:
+        raise Fail("(q) screens never seen: %s" % ", ".join(sorted(set(Q_SCREENS) - r.q_seen)), "q")
+    results["q"] = "PASS"
 
 
 def main():
@@ -606,6 +720,12 @@ def main():
     os.makedirs(shots, exist_ok=True)
     for p in glob.glob(os.path.join(shots, "*.png")):
         os.remove(p)
+    if a.docs:
+        for p in glob.glob(os.path.join(DOCS, "600x800-*.png")):
+            m = DOC_RX.match(os.path.basename(p))
+            if m and m.group(1) not in DOC_SHOTS:
+                os.remove(p)
+                print("removed old doc shot %s" % p)
     with open(WALK, encoding="utf-8") as f:
         walk = json.load(f)
     t0 = time.time()
@@ -613,7 +733,7 @@ def main():
     try:
         with Chrome(scratch) as c:
             for cfg in RUNS:
-                names = CHECKS if cfg["full"] else [x for x in CHECKS if x[0] == "m"]
+                names = CHECKS if cfg["full"] else [x for x in CHECKS if x[0] in ("m", "q")]
                 results = dict((k, "NOT RUN") for k, _ in names)
                 err = None
                 r = Run(c, cfg, shots, a.docs)
