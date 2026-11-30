@@ -3,10 +3,15 @@
 
 Usage:
   build.py index                      write package/app/generated/index.js from the files present
-  build.py base [--report DIR]        index + checks, then pack package/ into
+  build.py builder                    assemble builder/acedetective-builder.html from
+                                      tools/builder/builder.html, engine.js, registry.js and the
+                                      catalogue (tools/builder/catalog.json + every shared @2 PNG)
+  build.py base [--report DIR]        index + checks (also: the committed builder is up to date),
+                                      then pack package/ into
                                       dist/acedetective_<v>_kindleany.kpkg, write the manual-install
-                                      zip dist/acedetective_<v>_manuale.zip and copy the KPM setup
-                                      booklet kpm/acedetective_kpm_setup.sh into dist/
+                                      zip dist/acedetective_<v>_manuale.zip, copy the KPM setup
+                                      booklet kpm/acedetective_kpm_setup.sh and the builder
+                                      (acedetective_builder_<v>.html) into dist/
   build.py pack <packDir> <outDir>    pack a case pack folder as the KPM package acedetective-pack-<id>
                 [--author NAME] [--scratch DIR]
   build.py repo [<kpkg>]              add a .kpkg (default: the current version in dist/) to the
@@ -22,6 +27,7 @@ Temporary files and the kpkg listing go to --scratch / --report, else
 $ACEDET_SCRATCH (listing in its reports/ subfolder), else the temp dir.
 """
 import argparse
+import base64
 import builtins
 import glob
 import json
@@ -60,6 +66,15 @@ PACK_PREFIX = "ACEDET.addPack("
 TEXT_PREFIX = "ACEDET.addPackText("
 ART_PREFIX = "ACEDET.addArt("
 SUFFIX = ");\n"
+
+BUILDER_SRC = os.path.join(TOOLS, "builder", "builder.html")
+BUILDER_CATALOG = os.path.join(TOOLS, "builder", "catalog.json")
+BUILDER_OUT = os.path.join(ROOT, "builder", "acedetective-builder.html")
+BUILDER_PLACEHOLDERS = ("/*@@ENGINE@@*/", "/*@@REGISTRY@@*/", "/*@@CATALOG@@*/")
+# a complete literal src=/href= value, and CSS url(...): only data:, blob: and # may appear
+EXT_REF_RX = re.compile(r"""\b(?:src|href)\s*=\s*["']([^"'<>\s+]+)["']""")
+CSS_URL_RX = re.compile(r"""url\(\s*["']?([^"')\s]+)""")
+LOCAL_REF = ("data:", "blob:", "#")
 
 DIR_RX = re.compile(r"^[A-Za-z0-9_-]+$")
 FILE_RX = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -109,6 +124,62 @@ def cmd_index(_args):
 
 def default_scratch():
     return os.environ.get("ACEDET_SCRATCH") or os.path.join(tempfile.gettempdir(), "acedet-build")
+
+
+def assemble_builder():
+    """The builder HTML: tools/builder/builder.html with its three placeholders
+    replaced by engine.js, registry.js and the catalogue (catalog.json plus the
+    @2 PNG of every shared art id as a data: URI). LF line ends. Raises
+    ValueError when a placeholder is missing or repeated, the catalogue and the
+    shared art differ, or the result references anything but data:, blob: or #."""
+    def read(path):
+        with open(path, encoding="utf-8", newline="") as f:
+            return f.read().replace("\r\n", "\n")
+    tpl = read(BUILDER_SRC)
+    for ph in BUILDER_PLACEHOLDERS:
+        if tpl.count(ph) != 1:
+            raise ValueError("%s: placeholder %s missing or repeated" % (BUILDER_SRC, ph))
+    engine = read(os.path.join(APP, "js", "engine.js"))
+    registry = read(os.path.join(APP, "js", "registry.js"))
+    for name, code in (("engine.js", engine), ("registry.js", registry)):
+        if "</script" in code.lower() or any(ph in code for ph in BUILDER_PLACEHOLDERS):
+            raise ValueError("%s cannot be inlined (contains </script or a placeholder)" % name)
+    with open(BUILDER_CATALOG, encoding="utf-8") as f:
+        cat = json.load(f)
+    shared = read_wrapper(os.path.join(APP, "art", "art.js"), ART_PREFIX)
+    if sorted(cat.get("art", {})) != sorted(shared["items"]) or cat.get("scales") != shared["scales"]:
+        raise ValueError("%s does not match package/app/art/art.js (run make_art.py)" % BUILDER_CATALOG)
+    for aid, item in cat["art"].items():
+        with open(os.path.join(APP, "art", "%s@2.png" % aid), "rb") as f:
+            item["png"] = "data:image/png;base64," + base64.b64encode(f.read()).decode("ascii")
+    cat_js = json.dumps(cat, sort_keys=True, ensure_ascii=True).replace("</", "<\\/")
+    out = tpl.replace(BUILDER_PLACEHOLDERS[0], engine).replace(BUILDER_PLACEHOLDERS[1], registry) \
+        .replace(BUILDER_PLACEHOLDERS[2], cat_js)
+    bad = [m.group(1) for rx in (EXT_REF_RX, CSS_URL_RX) for m in rx.finditer(out)
+           if not m.group(1).startswith(LOCAL_REF)]
+    if bad:
+        raise ValueError("builder: external references %s" % ", ".join(sorted(set(bad))[:5]))
+    return out
+
+
+def cmd_builder(_args):
+    try:
+        html = assemble_builder()
+    except (OSError, ValueError) as e:
+        print("build.py builder: %s" % e)
+        return 1
+    os.makedirs(os.path.dirname(BUILDER_OUT), exist_ok=True)
+    data = html.encode("utf-8")
+    try:
+        with open(BUILDER_OUT, "rb") as f:
+            same = f.read() == data
+    except OSError:
+        same = False
+    if not same:
+        with open(BUILDER_OUT, "wb") as f:
+            f.write(data)
+    print("OK %s (%d bytes%s)" % (BUILDER_OUT, len(data), ", unchanged" if same else ""))
+    return 0
 
 
 def read_wrapper(path, prefix):
@@ -288,6 +359,17 @@ def cmd_base(args):
         print("\n".join(problems))
         return 1
     print("app id com.nardoman.%s matches config.xml and the chromebar appId" % manifest["id"])
+    try:
+        builder_html = assemble_builder().encode("utf-8")
+        with open(BUILDER_OUT, "rb") as f:
+            committed = f.read()
+    except (OSError, ValueError) as e:
+        print("builder: %s (run build.py builder)" % e)
+        return 1
+    if committed != builder_html:
+        print("%s is stale: run build.py builder" % BUILDER_OUT)
+        return 1
+    print("builder/acedetective-builder.html is up to date")
     kpm_pack(PKG, DIST)
     with open(manifest_path, "rb") as f:
         after = f.read()
@@ -343,6 +425,10 @@ def cmd_base(args):
     print("OK %s (%d bytes, %d entries)" % (zpath, os.path.getsize(zpath), n_entries))
     if copy_setup() != 0:
         return 1
+    dst = os.path.join(DIST, "acedetective_builder_%s.html" % version)
+    with open(dst, "wb") as f:
+        f.write(builder_html)
+    print("OK %s (%d bytes)" % (dst, len(builder_html)))
     return 0
 
 
@@ -536,6 +622,7 @@ def main(argv):
     ap = argparse.ArgumentParser(description="Ace Detective build tool")
     sub = ap.add_subparsers(dest="cmd")
     sub.add_parser("index", help="write package/app/generated/index.js")
+    sub.add_parser("builder", help="assemble builder/acedetective-builder.html")
     b = sub.add_parser("base", help="check and pack the Ace Detective package into dist/")
     b.add_argument("--report", default=None, help="folder for kpkg-listing.txt")
     p = sub.add_parser("pack", help="pack a case pack folder as a KPM package")
@@ -550,6 +637,8 @@ def main(argv):
         return cmd_repo(args)
     if args.cmd == "index":
         return cmd_index(args)
+    if args.cmd == "builder":
+        return cmd_builder(args)
     if args.cmd == "base":
         return cmd_base(args)
     if args.cmd == "pack":

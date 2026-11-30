@@ -2,3 +2,4 @@
 *.png binary
 *.kpkg binary
 *.zip binary
+builder/*.html text eol=lf
