@@ -400,6 +400,228 @@ def bg_office():
     return cv
 
 
+# ---- the opera story locations ----
+BRICK = [[4, 4, 4, 4, 4, 4, 4, 2]] * 3 + [[2] * 8] + [[4, 4, 4, 2, 4, 4, 4, 4]] * 3 + [[2] * 8]
+WALLPAPER = [[10, 10, 10, 10, 10, 10], [10, 10, 11, 10, 10, 10], [10, 11, 12, 11, 10, 10],
+             [10, 10, 11, 10, 10, 10], [10, 10, 10, 10, 10, 10], [10, 10, 10, 10, 10, 9]]
+
+
+def bg_dressing():
+    cv = Canvas(BW, BH, 10)
+    cv.pattern_fill(0, 0, BW, 64, WALLPAPER)
+    floor(cv, 64, WOOD)
+    # make-up mirror ringed with bulbs
+    cv.rect(6, 6, 34, 34, fill=4, outline=K)
+    cv.rect(9, 9, 28, 28, fill=13, outline=K)
+    for k in range(3):
+        cv.line([(12 + 6 * k, 34), (22 + 6 * k, 12)], W)
+    for x in range(8, 38, 7):
+        cv.rect(x, 3, 3, 3, fill=W, outline=K)
+    for y in range(10, 38, 8):
+        cv.rect(3, y, 3, 3, fill=W, outline=K)
+        cv.rect(40, y, 3, 3, fill=W, outline=K)
+    cv.spot("mirror", 2, 2, 42, 40)
+    # chair in front of the mirror, the forgotten sheet music on the seat
+    chair(cv, 12, 50, 4)
+    cv.rect(13, 59, 15, 6, fill=W, outline=K)
+    for y in (61, 63):
+        cv.line([(14, y), (26, y)], 9)
+    cv.rect(17, 60, 2, 3, fill=K)
+    cv.rect(22, 61, 2, 3, fill=K)
+    cv.spot("chair", 10, 47, 22, 35)
+    # poster of tonight's opera: a magpie
+    cv.rect(52, 4, 28, 20, fill=W, outline=K)
+    cv.stamp(58, 7, ["...kk.....", "..kkkk....", ".kkwkkk...", "kkkkkkkkkk", "...kkkkk..",
+                     "....kk.k..", "....k..k.."], {"k": K, "w": W})
+    cv.line([(55, 19), (77, 19)], 6)
+    cv.line([(58, 21), (74, 21)], 9)
+    # small round table with the open velvet case, empty
+    cv.ellipse(50, 46, 82, 52, fill=5, outline=K)
+    cv.rect(64, 52, 4, 14, fill=4, outline=K)
+    cv.rect(58, 64, 16, 3, fill=4, outline=K)
+    cv.poly([(54, 39), (57, 30), (75, 30), (78, 39)], fill=3, outline=K)              # open lid
+    cv.rect(57, 32, 18, 5, fill=1)
+    cv.rect(54, 39, 24, 9, fill=3, outline=K)
+    cv.rect(56, 41, 20, 5, fill=1, outline=K)
+    cv.line([(58, 43), (73, 43)], 5)                                                  # baton-shaped hollow
+    cv.spot("case", 50, 28, 34, 26)
+    # desk with the letter, an inkpot and the coffee cup
+    cv.rect(90, 50, 56, 5, fill=6, outline=K)
+    cv.pattern_fill(92, 55, 52, 20, DARK_WOOD)
+    cv.rect(92, 55, 52, 20, outline=K)
+    cv.rect(108, 59, 20, 6, fill=5, outline=K)
+    cv.rect(116, 61, 4, 2, fill=12)
+    cv.rect(96, 44, 18, 6, fill=W, outline=K)                                         # the letter
+    for x in range(98, 112, 3):
+        cv.line([(x, 46), (x + 1, 46)], 6)
+    cv.line([(98, 48), (106, 48)], 6)
+    cv.rect(116, 45, 5, 5, fill=1, outline=K)                                         # inkpot and quill
+    cv.line([(119, 45), (124, 36)], 8)
+    cv.rect(124, 44, 6, 6, fill=W, outline=K)                                         # coffee cup
+    cv.px(130, 46, K)
+    cv.spot("desk", 90, 40, 40, 30)
+    # metronome at the end of the desk, still ticking
+    cv.poly([(134, 50), (138, 30), (142, 30), (146, 50)], fill=5, outline=K)
+    cv.rect(135, 46, 11, 4, fill=3, outline=K)
+    cv.line([(140, 46), (144, 32)], K)
+    cv.rect(141, 37, 3, 3, fill=12, outline=K)
+    cv.spot("metronome", 132, 26, 16, 26)
+    # the rug, with a suspicious lump in the middle
+    cv.ellipse(36, 74, 116, 94, fill=7, outline=K)
+    cv.ellipse(42, 77, 110, 91, outline=5)
+    cv.ellipse(50, 80, 102, 88, outline=9)
+    cv.ellipse(68, 79, 86, 86, fill=9, outline=K)
+    cv.line([(70, 82), (84, 82)], 11)
+    for x in range(40, 114, 6):
+        cv.px(x, 95, 5)
+    cv.spot("rug", 34, 72, 84, 24)
+    return cv
+
+
+def bg_backstage():
+    cv = Canvas(BW, BH, 3)
+    cv.pattern_fill(0, 0, BW, 66, BRICK)
+    floor(cv, 66, WOOD)
+    # the fly ropes on their pin rail, one with a sandbag
+    for x in (6, 12, 18, 24, 30):
+        cv.line([(x, 0), (x, 58)], 12, width=2)
+    cv.rect(2, 40, 32, 4, fill=6, outline=K)
+    for x in (5, 11, 17, 23, 29):
+        cv.rect(x, 37, 3, 10, fill=8, outline=K)
+    cv.rect(20, 50, 12, 12, fill=9, outline=K)
+    cv.stamp(22, 54, ["k.k.kkk", "kk..k..", "k.k.k.k", "k.k.kkk"], {"k": K})
+    cv.spot("ropes", 2, 2, 32, 62)
+    # the stage manager's desk with the intercom
+    cv.rect(44, 56, 46, 4, fill=6, outline=K)
+    cv.rect(46, 60, 4, 24, fill=5, outline=K)
+    cv.rect(84, 60, 4, 24, fill=5, outline=K)
+    cv.rect(54, 40, 26, 16, fill=11, outline=K)
+    for y in (43, 46, 49, 52):
+        cv.line([(57, y), (66, y)], 4)
+    cv.ellipse(70, 43, 76, 49, fill=2, outline=K)                                     # talk button
+    cv.rect(69, 51, 3, 3, fill=W, outline=K)
+    cv.rect(74, 51, 3, 3, fill=W, outline=K)
+    cv.line([(58, 40), (56, 34), (60, 32)], K, width=2)                               # gooseneck mic
+    cv.spot("intercom", 50, 30, 34, 28)
+    # the thunder sheet, hanging
+    cv.line([(100, 0), (100, 8)], 12)
+    cv.line([(116, 0), (116, 8)], 12)
+    cv.rect(96, 8, 24, 46, fill=10, outline=K)
+    for y in range(14, 52, 8):
+        cv.line([(99, y), (103, y - 2), (108, y), (113, y - 2), (117, y)], 12)
+    cv.rect(104, 54, 8, 4, fill=4, outline=K)
+    cv.spot("thunder", 94, 4, 28, 54)
+    # costume rack with a magpie hat on top
+    cv.line([(126, 20), (126, 82)], 8, width=2)
+    cv.line([(146, 20), (146, 82)], 8, width=2)
+    cv.line([(124, 20), (148, 20)], 8, width=2)
+    for k, c in enumerate((7, 13, 5, 11)):
+        x = 127 + 5 * k
+        cv.line([(x + 2, 21), (x + 2, 24)], K)
+        cv.poly([(x, 24), (x + 5, 24), (x + 6, 60 + 4 * (k % 2)), (x - 1, 60 + 4 * (k % 2))],
+                fill=c, outline=K)
+    cv.stamp(129, 8, ["....kk......", "...kwkk.....", "..kkkkkkk...", ".kkkkkkkkkkk",
+                      "kkwwwwkkk...", ".kkkkkk....."], {"k": K, "w": W})
+    cv.spot("rack", 124, 6, 25, 70)
+    return cv
+
+
+def bg_understage():
+    cv = Canvas(BW, BH, 2)
+    cv.pattern_fill(0, 0, BW, 70, [[2, 2, 2, 2, 2, 2, 2, 3]])
+    for x in range(44, BW, 26):
+        cv.rect(x, 8, 5, 62, fill=4, outline=K)                                       # posts
+    cv.rect(0, 0, BW, 8, fill=5, outline=K)                                           # the stage above
+    floor(cv, 70, [[9, 9, 9, 10], [9, 10, 9, 9]])
+    # ladder up to the open trapdoor
+    cv.rect(16, 0, 26, 7, fill=14, outline=K)
+    cv.poly([(18, 7), (40, 7), (44, 86), (14, 86)], fill=3)                           # light falling down
+    cv.line([(20, 4), (20, 86)], 8, width=2)
+    cv.line([(36, 4), (36, 86)], 8, width=2)
+    for y in range(12, 86, 9):
+        cv.line([(21, y), (35, y)], 7, width=2)
+    cv.spot("ladder", 14, 0, 30, 88)
+    # papier-mache dragon head from an old production
+    cv.poly([(52, 56), (54, 36), (62, 26), (78, 24), (90, 32), (92, 46), (84, 50), (92, 56)],
+            fill=11, outline=K)
+    cv.poly([(62, 26), (60, 18), (68, 24)], fill=9, outline=K)                        # horns
+    cv.poly([(76, 24), (78, 16), (82, 25)], fill=9, outline=K)
+    cv.ellipse(70, 30, 78, 38, fill=W, outline=K)
+    cv.rect(73, 32, 3, 4, fill=K)
+    for x in range(84, 92, 3):
+        cv.poly([(x, 50), (x + 2, 50), (x + 1, 53)], fill=W, outline=K)              # teeth
+    cv.line([(56, 44), (64, 40)], 9)
+    cv.spot("props", 48, 14, 46, 46)
+    # tunnel to the prompt box, with a little sign
+    cv.ellipse(112, 26, 146, 56, fill=8, outline=K)
+    cv.rect(112, 41, 35, 29, fill=8, outline=K)
+    cv.ellipse(116, 30, 142, 54, fill=0)
+    cv.rect(116, 42, 27, 28, fill=0)
+    cv.rect(118, 18, 22, 7, fill=13, outline=K)
+    cv.stamp(121, 20, ["k.....k..", "kkkkkkkk.", "k.....k.."], {"k": K})
+    cv.spot("tunnel", 108, 14, 40, 58)
+    # dusty footprints from the ladder to the tunnel
+    for k in range(6):
+        x, y = 48 + 10 * k, 88 - 2 * k - (3 if k % 2 else 0)
+        cv.ellipse(x, y, x + 5, y + 3, fill=4)
+        cv.rect(x + 1, y + 4, 3, 1, fill=4)
+    cv.spot("footprints", 46, 74, 60, 20)
+    return cv
+
+
+def bg_promptbox():
+    cv = Canvas(BW, BH, 2)
+    cv.pattern_fill(0, 0, BW, BH, [[2, 2, 2, 3], [2, 2, 2, 2], [3, 2, 2, 2], [2, 2, 2, 2]])
+    # the opening on the stage: footlights and two pairs of singing feet
+    cv.rect(34, 4, 82, 22, fill=13, outline=K)
+    cv.rect(34, 20, 82, 6, fill=8, outline=K)
+    for x in range(38, 114, 8):
+        cv.ellipse(x, 21, x + 4, 25, fill=W, outline=K)
+    for x in (54, 84):
+        cv.rect(x, 12, 4, 8, fill=6, outline=K)
+        cv.rect(x + 6, 12, 4, 8, fill=6, outline=K)
+        cv.rect(x - 1, 18, 6, 3, fill=1, outline=K)
+        cv.rect(x + 5, 18, 6, 3, fill=1, outline=K)
+    cv.poly([(30, 0), (120, 0), (120, 4), (30, 4)], fill=4, outline=K)
+    # the ledge
+    cv.rect(4, 58, 142, 5, fill=6, outline=K)
+    cv.rect(6, 63, 4, 30, fill=4, outline=K)
+    cv.rect(140, 63, 4, 30, fill=4, outline=K)
+    # tiny clamp lamp
+    cv.rect(18, 53, 12, 5, fill=8, outline=K)
+    cv.line([(24, 53), (20, 38), (28, 30)], 10, width=2)
+    cv.poly([(24, 22), (34, 22), (36, 32), (22, 32)], fill=12, outline=K)
+    cv.poly([(22, 32), (36, 32), (38, 42), (20, 42)], fill=5)                         # its little glow
+    cv.spot("lamp", 12, 18, 28, 40)
+    # the prompt book: 900 pages, one corner dented and white with powder
+    cv.poly([(50, 56), (54, 40), (98, 40), (102, 56)], fill=4, outline=K)
+    cv.poly([(54, 52), (57, 41), (75, 41), (75, 54)], fill=14, outline=K)
+    cv.poly([(77, 54), (77, 41), (95, 41), (98, 52)], fill=14, outline=K)
+    for y in range(44, 52, 2):
+        cv.line([(59, y), (72, y)], 9)
+        cv.line([(80, y), (93, y)], 9)
+    cv.rect(52, 55, 50, 2, fill=W, outline=K)
+    cv.poly([(97, 53), (101, 51), (102, 56), (98, 56)], fill=W)
+    cv.px(100, 49, W)
+    cv.px(103, 53, W)
+    cv.spot("book", 48, 36, 58, 22)
+    # thermos, suspiciously heavy, and its cup
+    cv.rect(118, 30, 11, 28, fill=8, outline=K)
+    cv.rect(117, 26, 13, 5, fill=4, outline=K)
+    cv.line([(120, 40), (126, 40)], 11)
+    cv.line([(120, 44), (126, 44)], 11)
+    cv.rect(131, 50, 6, 8, fill=W, outline=K)
+    cv.spot("thermos", 114, 22, 26, 36)
+    # an empty coat hook and a calendar with thirty years of crosses
+    cv.rect(10, 70, 26, 18, fill=W, outline=K)
+    for x in range(12, 34, 4):
+        for y in (73, 78, 83):
+            cv.stamp(x, y, ["k.k", ".k.", "k.k"], {"k": 8})
+    cv.rect(118, 70, 4, 4, fill=12, outline=K)
+    cv.line([(120, 74), (124, 78)], 12)
+    return cv
+
+
 SHARED = {
     "court_defense": court_defense,
     "court_prosecution": court_prosecution,
@@ -410,6 +632,10 @@ SHARED = {
     "bg_booth": bg_booth,
     "bg_entrance": bg_entrance,
     "bg_office": bg_office,
+    "bg_dressing": bg_dressing,
+    "bg_backstage": bg_backstage,
+    "bg_understage": bg_understage,
+    "bg_promptbox": bg_promptbox,
 }
 SPOTS = {
     "bg_visit": ["glass", "guard_chair", "clock"],
@@ -417,4 +643,8 @@ SPOTS = {
     "bg_booth": ["noticeboard", "terminal", "keys", "torch", "thermos"],
     "bg_entrance": ["return_box", "camera", "posters", "door"],
     "bg_office": ["sign", "plant", "phone"],
+    "bg_dressing": ["chair", "desk", "rug", "case", "mirror", "metronome"],
+    "bg_backstage": ["intercom", "ropes", "thunder", "rack"],
+    "bg_understage": ["ladder", "tunnel", "props", "footprints"],
+    "bg_promptbox": ["book", "thermos", "lamp"],
 }

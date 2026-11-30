@@ -62,6 +62,11 @@ VEIN_BIG = [".kk.kk.", "kwk.kwk", "kk...kk", ".......", "kk...kk", "kwk.kwk", ".
 TEAR_STREAM = ["kwk"] * 11 + ["kwk", ".k."]
 GLOOM = ["k.k.k", "k.k.k", "k.k.k", "....."]
 SSS = [".kk", "k..", ".k.", "..k", "kk."]
+NOTE = ["..kkk", "..k.k", "..k..", "..k..", "kkk..", "kkk.."]
+SPARKLE = ["..k..", "..k..", "kkkkk", "..k..", "..k.."]
+LYRE = [".mmm.", "mkmkm", "mkmkm", "mmkmm", ".mmm."]
+THREAD = [".k.", "k.k", ".k."]
+POST_OUTLINE = ("zzz", "notes", "sparkle")    # drawn after the outline, so they stay thin
 
 
 def face_palette(spec):
@@ -106,7 +111,7 @@ def draw_extras(cv, spec, expr, pal):
             cv.stamp(FX + 13, FY + 8, TEAR, pal)
         elif e == "vein":
             cv.stamp(40, FY - 6, VEIN, pal)
-        elif e == "zzz":
+        elif e in POST_OUTLINE:
             pass  # drawn after the outline, see build_expr
         elif e == "shush":
             fist = pal.get("s")
@@ -315,6 +320,112 @@ def mustache_prosecutor(cv, s, pal):
         cv.stamp(FX + 4, FY + 10, ["k..........k", ".kkkk..kkkk."], {"k": c})
 
 
+# ---- the opera story cast ----
+def base_singer(cv, s):
+    hair = s["hair"]
+    cv.poly([(14, 22), (18, 10), (46, 10), (50, 22), (52, 48), (57, 70), (45, 72), (43, 62),
+             (21, 62), (19, 72), (7, 70), (12, 48)], fill=hair, outline=K)          # long hair behind
+    body(cv, s)
+    cv.poly([(24, 58), (40, 58), (36, 64), (28, 64)], fill=W, outline=K)              # collar
+    cv.poly([(20, 66), (44, 66), (48, 87), (16, 87)], fill=14, outline=K)             # apron (she mops)
+    cv.line([(22, 66), (25, 58)], K)
+    cv.line([(42, 66), (39, 58)], K)
+    cv.rect(27, 74, 10, 7, fill=12, outline=K)                     # apron pocket
+    neck_ears_head(cv, s)
+    cv.rect(15, 37, 2, 4, fill=12, outline=K)                      # drop earrings
+    cv.rect(48, 37, 2, 4, fill=12, outline=K)
+    cv.poly([(17, 30), (17, 17), (24, 12), (40, 12), (47, 17), (47, 30), (45, 21), (38, 19),
+             (32, 22), (26, 19), (20, 22)], fill=hair, outline=K)  # fringe, parted in the middle
+    band = Canvas(PW, PH)                                          # polka-dot bandana, knot on top
+    band.poly([(16, 18), (21, 9), (32, 6), (43, 9), (48, 18), (42, 14), (22, 14)], fill=W, outline=K)
+    band.ellipse(40, 1, 47, 8, fill=W, outline=K)
+    band.poly([(46, 3), (54, 0), (53, 6)], fill=W, outline=K)
+    band.poly([(46, 6), (53, 9), (49, 12)], fill=W, outline=K)
+    band.pattern_inside([[W, W, W], [W, 9, W], [W, W, W]])
+    cv.paste(band, 0, 0)
+
+
+def base_tenor(cv, s):
+    hair = s["hair"]
+    cv.ellipse(13, 4, 51, 34, fill=hair, outline=K)                # big curly mane
+    for x in range(14, 50, 7):
+        cv.ellipse(x, 2, x + 8, 10, fill=hair, outline=K)
+    body(cv, s)
+    cv.poly([(25, 58), (39, 58), (32, 72)], fill=W, outline=K)    # shirt
+    lapels(cv, s, s["suit"] + 1)
+    neck_ears_head(cv, s)
+    cv.poly([(17, 26), (17, 14), (24, 8), (40, 8), (47, 14), (47, 26), (44, 18), (38, 15),
+             (33, 19), (28, 14), (21, 19)], fill=hair, outline=K)
+    cv.poly([(24, 9), (30, 0), (40, 2), (34, 6), (30, 12)], fill=hair, outline=K)      # the quiff
+    scarf = Canvas(PW, PH)                                         # longer than Rufus's: two coils,
+    scarf.poly([(16, 48), (48, 48), (50, 56), (14, 56)], fill=12, outline=K)          # three tails
+    scarf.poly([(14, 55), (50, 55), (52, 64), (12, 64)], fill=12, outline=K)
+    scarf.poly([(44, 52), (52, 50), (63, 62), (63, 74), (56, 70)], fill=12, outline=K)  # over the shoulder
+    scarf.poly([(14, 62), (23, 62), (24, 87), (12, 87)], fill=12, outline=K)
+    scarf.poly([(22, 62), (31, 62), (36, 87), (25, 87)], fill=12, outline=K)
+    scarf.pattern_inside([[12], [12], [9], [12], [12], [W]])
+    cv.paste(scarf, 0, 0)
+    for x in (13, 16, 19, 22, 26, 29, 32, 35):                     # fringe at the bottom
+        cv.px(x, 86, W)
+
+
+def base_stagemanager(cv, s):
+    hair = s["hair"]
+    cv.ellipse(15, 8, 49, 32, fill=hair, outline=K)
+    cv.poly([(44, 14), (56, 10), (60, 26), (54, 44), (50, 30)], fill=hair, outline=K)  # ponytail
+    cv.rect(46, 13, 5, 5, fill=12, outline=K)                      # hair tie
+    body(cv, s)
+    cv.poly([(24, 58), (40, 58), (32, 64)], fill=s["suit"] - 1, outline=K)            # crew neck
+    cv.rect(10, 70, 16, 6, fill=W, outline=K)                      # STAFF label
+    for x in (12, 15, 18, 21):
+        cv.line([(x, 72), (x + 1, 73)], K)
+    cv.line([(28, 60), (36, 74)], 10)                              # lanyard
+    cv.line([(36, 60), (36, 74)], 10)
+    cv.ellipse(31, 72, 41, 82, fill=W, outline=K)                  # stopwatch: she counts down
+    cv.line([(36, 77), (36, 74)], K)
+    cv.line([(36, 77), (39, 77)], K)
+    cv.rect(35, 70, 3, 2, fill=10, outline=K)
+    neck_ears_head(cv, s)
+    cv.poly([(17, 27), (17, 16), (26, 9), (40, 9), (47, 16), (47, 24), (40, 16), (30, 16),
+             (22, 20)], fill=hair, outline=K)
+    cv.line([(15, 26), (16, 14), (24, 7), (40, 7), (48, 14), (49, 26)], K, width=2)    # headset band
+    cv.ellipse(10, 26, 20, 40, fill=2, outline=K)                  # ear cup
+    cv.rect(46, 29, 4, 8, fill=2, outline=K)
+    cv.line([(15, 39), (19, 42), (24, 42)], K, width=2)            # microphone arm
+    cv.rect(23, 40, 4, 4, fill=2, outline=K)
+
+
+def base_prompter(cv, s):
+    body(cv, s)
+    cv.poly([(20, 56), (44, 56), (42, 64), (22, 64)], fill=s["suit"] + 2, outline=K)  # stand collar
+    for x in (3, 49):                                              # epaulettes with fringes
+        cv.rect(x, 63, 12, 4, fill=12, outline=K)
+        for k in range(0, 12, 3):
+            cv.line([(x + k + 1, 67), (x + k + 1, 70)], 12)
+    cv.line([(32, 64), (32, 87)], K)                               # coat opening
+    lyre = {"k": K, "m": 12}
+    for y in (67, 74, 81):                                         # brass lyre buttons
+        cv.stamp(24, y, LYRE, lyre)
+    cv.stamp(36, 67, LYRE, lyre)
+    cv.stamp(36, 74, LYRE, lyre)
+    cv.stamp(37, 82, THREAD, {"k": 9})                             # the third one is missing
+    neck_ears_head(cv, s)
+    cv.ellipse(13, 22, 21, 36, fill=11, outline=K)                 # white tufts, bald on top
+    cv.ellipse(43, 22, 51, 36, fill=11, outline=K)
+    cv.rect(26, 15, 3, 2, fill=W)                                  # shine on the dome
+    cv.px(30, 14, W)
+    cv.ellipse(22, 17, 30, 22, fill=13, outline=K)                 # reading glasses pushed up
+    cv.ellipse(34, 17, 42, 22, fill=13, outline=K)
+    cv.line([(30, 19), (34, 19)], K)
+
+
+def after_prompter(cv, s, pal):
+    """A thin moustache, drawn over the face so every expression keeps it."""
+    c = K if pal.get("s") is not None else None
+    if c is not None:
+        cv.stamp(FX + 6, FY + 10, ["kkkk..kkkk"], {"k": 10})
+
+
 CHARS = {
     "ace": {"base": base_ace, "skin": 13, "suit": 6, "hair": 3, "brow": 2,
             "expr": {
@@ -364,7 +475,39 @@ CHARS = {
                        "faint": {"brows": "worry", "eyes": "x", "mouth": "o",
                                  "extras": ["hand_head", "sweat"]},
                    }},
+    "singer": {"base": base_singer, "skin": 13, "suit": 7, "hair": 4, "brow": 3,
+               "expr": {
+                   "normal": {"brows": "flat", "eyes": "open", "mouth": "small"},
+                   "nervous": {"brows": "worry", "eyes": "wide", "mouth": "wobble", "extras": ["sweat"]},
+                   "sing": {"brows": "high", "eyes": "closed", "mouth": "o", "extras": ["notes"]},
+                   "happy": {"brows": "high", "eyes": "happy", "mouth": "grin", "extras": ["blush"]},
+               }},
+    "tenor": {"base": base_tenor, "skin": 13, "suit": 2, "hair": 3, "brow": 2,
+              "expr": {
+                  "normal": {"brows": "arch", "eyes": "half", "mouth": "smirk"},
+                  "proud": {"brows": "high", "eyes": "shut", "mouth": "grin", "extras": ["sparkle"]},
+                  "sweat": {"brows": "worry", "eyes": "open", "mouth": "wobble", "extras": ["sweat"]},
+                  "shock": {"brows": "high", "eyes": "wide", "mouth": "wail", "extras": ["sweat2"]},
+              }},
+    "stagemanager": {"base": base_stagemanager, "skin": 13, "suit": 2, "hair": 5, "brow": 3,
+                     "expr": {
+                         "normal": {"brows": "flat", "eyes": "open", "mouth": "flat"},
+                         "stressed": {"brows": "worry", "eyes": "wide", "mouth": "teeth",
+                                      "extras": ["sweat"]},
+                         "laugh": {"brows": "high", "eyes": "happy", "mouth": "grin"},
+                         "angry": {"brows": "angry", "eyes": "glare", "mouth": "shout", "extras": ["vein"]},
+                     }},
+    "prompter": {"base": base_prompter, "after": after_prompter, "skin": 13, "suit": 3, "brow": 11,
+                 "mouth_dy": 2,
+                 "expr": {
+                     "normal": {"brows": "thick", "eyes": "open", "mouth": "small"},
+                     "smug": {"brows": ("thick", "high"), "eyes": "half", "mouth": "smirk"},
+                     "sweat": {"brows": "worry", "eyes": "wide", "mouth": "wobble", "extras": ["sweat"]},
+                     "breakdown": {"brows": "worry", "eyes": "cry", "mouth": "wail",
+                                   "extras": ["sweat2", "tears"]},
+                 }},
 }
+DISTINCT = ("director", "singer", "tenor", "stagemanager", "prompter")
 
 
 def build(char, expr_name, style="pixel"):
@@ -404,6 +547,14 @@ def build_expr(char, expr, style="pixel"):
         z = W if style == "silhouette" else K
         for k in range(3):
             cv.stamp(48 + 5 * k, 39 + k, SSS, {"k": z})
+    if "notes" in expr.get("extras", ()):
+        z = W if style == "silhouette" else K
+        cv.stamp(53, 38, NOTE, {"k": z})
+        cv.stamp(58, 26, NOTE, {"k": z})
+    if "sparkle" in expr.get("extras", ()):
+        z = W if style == "silhouette" else K
+        cv.stamp(52, 18, SPARKLE, {"k": z})
+        cv.stamp(57, 28, SPARKLE, {"k": z})
     return cv
 
 

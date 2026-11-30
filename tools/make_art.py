@@ -9,8 +9,9 @@ art manifest: package/app/art/<id>@<s>.png + art.js (every built-in image).
 It also writes the library cover (package/app/icon.png, docs/images/cover.png)
 and the '# Icon:' line of package/scriptlet/acedetective.sh. --preview adds the
 labelled contact sheets docs/images/art/sheet-*.png (scale 4; sheet-hotspots.png
-outlines every hotspot, which the game never shows) and director-expressions.png
-(scale 6). --before-after writes only docs/images/art/director-before-after.png
+outlines every hotspot, which the game never shows; the portrait sheet is split
+into sheet-portraits-1.png, -2.png, ... when taller than 4000 px) and
+director-expressions.png (scale 6). --before-after writes only docs/images/art/director-before-after.png
 (the v1.0 director from git next to the current one; not deterministic across
 checkouts, so it is not part of --preview). --style silhouette writes the same
 files in the fallback style (dark shapes with white features, 3-grey
@@ -18,6 +19,7 @@ backgrounds). The output is deterministic. Exits 1 with a problem list when a
 check fails. Requires Pillow and Georgia Bold.
 """
 import argparse
+import glob
 import io
 import json
 import os
@@ -52,9 +54,16 @@ EXPECTED_PORTRAITS = {
     "custodian": ["normal", "smug", "sweat", "breakdown"],
     "director": ["normal", "shush", "angry", "sad"],
     "prosecutor": ["normal", "dramatic", "sweat", "faint"],
+    "singer": ["normal", "nervous", "sing", "happy"],
+    "tenor": ["normal", "proud", "sweat", "shock"],
+    "stagemanager": ["normal", "stressed", "laugh", "angry"],
+    "prompter": ["normal", "smug", "sweat", "breakdown"],
 }
 EXPECTED_ITEMS = ["ev_autopsy", "ev_scarf", "ev_list", "ev_receipt", "ev_blackout", "ev_badgelog",
-                  "ev_text", "ev_owl"]
+                  "ev_text", "ev_owl",
+                  "ev_report", "ev_sheet", "ev_selfie", "ev_intercom", "ev_trapdoor", "ev_button",
+                  "ev_letter", "ev_promptbook"]
+MAX_SHEET_H = 4000       # taller portrait sheets are split into sheet-portraits-1.png, -2.png, ...
 SHOUTS = {
     "st_ace": ("ASSO NELLA MANICA!", "ACE UP MY SLEEVE!"),
     "st_protest": ("PROTESTO!", "I PROTEST!"),
@@ -116,7 +125,8 @@ def check_all(art):
                 if ra[0] <= rb[0] + rb[2] and rb[0] <= ra[0] + ra[2] and \
                         ra[1] <= rb[1] + rb[3] and rb[1] <= ra[1] + ra[3]:
                     problems.append("%s: spots %s and %s overlap or touch" % (name, a, b))
-    problems += check_distinct("director")
+    for char in chars.DISTINCT:
+        problems += check_distinct(char)
     return problems
 
 
@@ -253,10 +263,28 @@ def write_sheets(art):
     out.append(("sheet-hotspots.png", grid([(n, bg_tile(by_id[n][2])) for n in spot_ids], 3)))
     tiles = [(e, by_id["p_director_" + e][2].preview(EXPR_SCALE)) for e in EXPECTED_PORTRAITS["director"]]
     out.append(("director-expressions.png", grid(tiles, 4)))
-    tiles = []
+    by_char = {}
     for pid, char, expr in chars.portraits():
-        tiles.append((pid, by_id[pid][2].preview(s)))
-    out.append(("sheet-portraits.png", grid(tiles, 4)))
+        by_char.setdefault(char, []).append((pid, by_id[pid][2].preview(s)))
+    whole = grid([t for c in by_char for t in by_char[c]], 4)
+    stale = []
+    if whole.size[1] <= MAX_SHEET_H:
+        out.append(("sheet-portraits.png", whole))
+        stale.append("sheet-portraits-*.png")
+    else:
+        # one character per row; split into the fewest sheets that each fit
+        names = list(by_char)
+        n = 1
+        while True:
+            per = (len(names) + n - 1) // n
+            parts = [names[i:i + per] for i in range(0, len(names), per)]
+            sheets_ = [grid([t for c in p for t in by_char[c]], 4) for p in parts]
+            if all(im.size[1] <= MAX_SHEET_H for im in sheets_) or per == 1:
+                break
+            n += 1
+        for i, im in enumerate(sheets_):
+            out.append(("sheet-portraits-%d.png" % (i + 1), im))
+        stale.append("sheet-portraits.png")
     tiles = []
     for n in items.ITEMS:
         im = Image.new("L", (240, 120), 238)
@@ -273,6 +301,12 @@ def write_sheets(art):
         else:
             tiles.append(("cover.png", Image.open(DOC_COVER).convert("L")))
     out.append(("sheet-stills.png", grid(tiles, 4)))
+    written = set(name for name, _ in out)
+    for pattern in stale:
+        for path in glob.glob(os.path.join(SHEETS, pattern)):
+            if os.path.basename(path) not in written:
+                os.remove(path)
+                print("removed stale %s" % path)
     paths = []
     for name, im in out:
         path = os.path.join(SHEETS, name)

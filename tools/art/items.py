@@ -127,6 +127,116 @@ def ev_owl():
     return cv
 
 
+# ---- the opera story ----
+def ev_report():
+    cv = Canvas(IW, IH)
+    cv.poly([(2, 4), (9, 4), (11, 6), (21, 6), (21, 22), (2, 22)], fill=6, outline=K)   # folder
+    cv.rect(4, 2, 15, 18, fill=W, outline=K)                     # sheet sticking out
+    for y in (5, 8):
+        cv.line([(6, y), (16, y)], 9)
+    cv.rect(2, 10, 20, 12, fill=8, outline=K)                    # front flap
+    cv.stamp(8, 11, ["...k...", "..kmk..", "kkmmmkk", ".kmmmk.", ".kmkmk.", "kk...kk"],
+             {"k": K, "m": 12})                                  # police star
+    cv.line([(5, 19), (18, 19)], 4)
+    return cv
+
+
+def ev_sheet():
+    cv = Canvas(IW, IH)
+    sheet(cv, 2, 1, 20, 22)
+    for y in (5, 7, 9, 11, 13):                                  # the staff
+        cv.line([(4, y), (19, y)], 8)
+    cv.rect(6, 10, 3, 2, fill=K)
+    cv.line([(8, 4), (8, 10)], K)
+    cv.rect(11, 8, 3, 2, fill=K)
+    cv.line([(13, 3), (13, 8)], K)
+    cv.rect(15, 12, 3, 2, fill=K)
+    cv.line([(17, 6), (17, 12)], K)
+    cv.line([(13, 3), (17, 6)], K)
+    for x in range(4, 18, 3):                                    # "Please, a role!"
+        cv.line([(x, 17), (x + 1, 16)], 4)
+    cv.ellipse(13, 17, 19, 22, outline=9)                        # fingerprint
+    cv.ellipse(15, 18, 17, 21, outline=9)
+    return cv
+
+
+def ev_selfie():
+    cv = Canvas(IW, IH)
+    cv.rect(0, 4, 24, 16, fill=2, outline=K)                     # phone on its side
+    cv.rect(2, 6, 20, 12, fill=12, outline=K)
+    cv.rect(14, 7, 7, 6, fill=K, outline=K)                      # the open, empty prompt box
+    cv.rect(15, 8, 5, 4, fill=4)
+    for x, h in ((3, 7), (7, 6), (11, 7)):                       # the chorus
+        cv.rect(x, 18 - h, 3, h, fill=6, outline=K)
+        cv.rect(x, 18 - h - 3, 3, 3, fill=13, outline=K)
+    cv.line([(5, 9), (5, 7)], K)                                 # a waving arm in the back row
+    cv.rect(22, 10, 1, 3, fill=8)
+    return cv
+
+
+def ev_intercom():
+    cv = Canvas(IW, IH)
+    cv.rect(2, 2, 14, 14, fill=11, outline=K)                    # the intercom
+    for y in (5, 8, 11):
+        cv.line([(4, y), (10, y)], 4)
+    cv.rect(11, 9, 3, 3, fill=2, outline=K)
+    cv.poly([(10, 14), (21, 14), (21, 23), (10, 23)], fill=W, outline=K)  # the log printout
+    for y in (16, 18, 20):
+        cv.line([(12, y), (19, y)], 8)
+    cv.rect(12, 16, 3, 1, fill=K)
+    cv.line([(17, 4), (20, 2)], K)                               # "COFFEE?!" shouted
+    cv.line([(18, 7), (22, 7)], K)
+    cv.line([(17, 10), (20, 12)], K)
+    return cv
+
+
+def ev_trapdoor():
+    cv = Canvas(IW, IH)
+    cv.poly([(2, 20), (6, 6), (18, 6), (22, 20)], fill=6, outline=K)     # the hatch in the floor
+    for x in (8, 12, 16):
+        cv.line([(x - 2, 19), (x, 7)], 4)
+    cv.poly([(4, 8), (8, 1), (20, 1), (18, 8)], fill=1, outline=K)       # the open latch side
+    cv.ellipse(9, 13, 15, 17, outline=12)                        # ring handle
+    cv.rect(3, 20, 18, 3, fill=3, outline=K)
+    return cv
+
+
+def ev_button():
+    cv = Canvas(IW, IH)
+    cv.ellipse(2, 2, 21, 21, fill=12, outline=K)
+    cv.ellipse(4, 4, 19, 19, outline=9)
+    cv.stamp(7, 6, [".k....k..", "k.k..k.k.", "k..kk..k.", "k..kk..k.", "k..kk..k.", ".k.kk.k..",
+                    "..kkkk...", "...kk...."], {"k": K})          # the lyre
+    cv.px(6, 5, W)
+    cv.px(7, 4, W)
+    return cv
+
+
+def ev_letter():
+    cv = Canvas(IW, IH)
+    cv.poly([(1, 10), (22, 10), (22, 23), (1, 23)], fill=12, outline=K)  # envelope
+    cv.line([(1, 10), (11, 18), (22, 10)], K)
+    sheet(cv, 4, 0, 16, 15)
+    for y in (4, 6, 8):
+        cv.line([(6, y), (16, y)], 8)
+    cv.rect(13, 10, 5, 3, fill=4, outline=K)                     # the Suggeritron, drawn on the draft
+    cv.px(15, 11, W)
+    return cv
+
+
+def ev_promptbook():
+    cv = Canvas(IW, IH)
+    cv.poly([(2, 6), (16, 2), (22, 6), (8, 10)], fill=14, outline=K)     # top edge of the pages
+    cv.poly([(2, 6), (8, 10), (8, 22), (2, 18)], fill=4, outline=K)      # spine
+    cv.poly([(8, 10), (22, 6), (22, 18), (8, 22)], fill=4, outline=K)    # cover
+    for x in (11, 14, 17, 20):
+        cv.line([(x, 11 - (x - 8) // 4), (x, 19 - (x - 8) // 4)], 3)
+    cv.poly([(19, 15), (22, 13), (22, 18), (20, 18)], fill=W)            # dented, powdered corner
+    cv.px(18, 17, W)
+    cv.px(21, 19, W)
+    return cv
+
+
 ITEMS = {
     "ev_autopsy": ev_autopsy,
     "ev_scarf": ev_scarf,
@@ -136,6 +246,14 @@ ITEMS = {
     "ev_badgelog": ev_badgelog,
     "ev_text": ev_text,
     "ev_owl": ev_owl,
+    "ev_report": ev_report,
+    "ev_sheet": ev_sheet,
+    "ev_selfie": ev_selfie,
+    "ev_intercom": ev_intercom,
+    "ev_trapdoor": ev_trapdoor,
+    "ev_button": ev_button,
+    "ev_letter": ev_letter,
+    "ev_promptbook": ev_promptbook,
 }
 
 
