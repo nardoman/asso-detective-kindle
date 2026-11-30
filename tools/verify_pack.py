@@ -2,11 +2,12 @@
 """Pack verifier (pure Python): checks a case pack against the engine's rules
 and the authoring rules, without a browser.
 
-Usage: verify_pack.py <packDir> [--langs it,en]
+Usage: verify_pack.py <packDir> [--app <appDir>] [--langs it,en]
 
-<packDir> is an app pack folder such as package/app/packs/core (pack.js,
+<packDir> is a pack folder such as package/app/packs/core (pack.js,
 art.js, text.<lang>.js, art/*.png). The shared art (<app>/art/art.js) and the
-UI strings (<app>/lang/<lang>.js) are found two levels up.
+UI strings (<app>/lang/<lang>.js) are read from --app; by default two levels
+up when the pack folder is under .../app/packs/, else package/app of this repo.
 
 Checks: every reference (scripts, evidence, chars, expressions, locations,
 topics, hotspots and spots, CEs, demands, art ids), id and key formats and the
@@ -14,11 +15,16 @@ design limits; IT/EN key parity of the pack texts and of the UI strings; text
 coverage; lines <= 240 characters; no square brackets, HTML or forbidden
 phrases; main-line scripts terminate; every CE and demand is reachable from
 the start script; the exit uses only obtainable evidence; every art id exists
-at every scale with the right size and only 16-grey pixels.
+at every scale with the right size and only 16-grey pixels; a pack art.js has
+the shared scales; stories (shape, episodes exist, one story per case, carry
+only on episodes after the first, carry ids in the case; carried evidence counts
+as obtainable and carried flags as set) and their titles in every language; no
+U+2028/U+2029 in any text value.
 
-Prints 'blocks: <lang>=<n> ...' (a block is one reachable say step with a text
-key, every CE statement and every idle line of a reachable location) and exits 1
-with the problem list on failure.
+Prints 'blocks <case>: <lang>=<n> ...' per case and 'blocks: <lang>=<n> ...' in
+total (a block is one reachable say step with a text key, every CE statement and
+every idle line of a reachable location) and exits 1 with the problem list on
+failure.
 """
 import argparse
 import os
@@ -44,6 +50,8 @@ MODE_STEPS = {"investigate", "move", "ce", "demand", "end"}
 MAX_EV, MAX_LOC, MAX_STEPS, MIN_ST, MAX_ST, COND_DEPTH = 40, 20, 3000, 2, 8, 16
 SCENE_W, SCENE_H = 150, 100
 MAX_LINE = 240
+MAX_STORIES, MAX_EPISODES, MAX_TITLE, MAX_BLURB = 10, 20, 200, 600
+REPO_APP = os.path.join(os.path.dirname(HERE), "package", "app")
 GREYS = set(range(0, 256, 17))
 FORBIDDEN = ["objection", "obiezione", "hold it!", "take that!"]
 LANG_PREFIX = "ACEDET.addLanguage("
@@ -258,6 +266,7 @@ class CaseCheck:
             return self.err("no moves")
         self.chars()
         self.evidence()
+        self.carry()
         self.locations()
         self.exit()
         self.ces()
@@ -299,6 +308,28 @@ class CaseCheck:
                 self.err("bad evidence %r" % k)
                 continue
             self.art_id(e.get("icon"), "evidence %s" % k)
+
+    def carry(self):
+        """The engine's carry rule; carried flags count as set (plan P10)."""
+        if "carry" not in self.c:
+            return
+        cr = self.c["carry"]
+        if not isinstance(cr, dict):
+            return self.err("bad carry")
+        for k, ids in cr.items():
+            if k not in ("ev", "flags"):
+                self.err("carry: unknown key %s" % k)
+                continue
+            if not isinstance(ids, list) or len(ids) > MAX_EV or len(set(map(repr, ids))) != len(ids):
+                self.err("carry: bad %s list" % k)
+                continue
+            for x in ids:
+                if not is_id(x):
+                    self.err("carry: bad %s id %r" % (k, x))
+                elif k == "ev" and x not in self.c["evidence"]:
+                    self.err("carry: unknown evidence %s" % x)
+                elif k == "flags":
+                    self.flags_set.add(x)
 
     def locations(self):
         c = self.c
@@ -641,6 +672,9 @@ def check_graph(c, P, tag):
         for s in c["scripts"].get(sid, []):
             if isinstance(s, dict) and step_type(s) == "get":
                 gettable.add(s["get"])
+    # Carried evidence is obtainable too (plan P10).
+    if isinstance(c.get("carry"), dict) and isinstance(c["carry"].get("ev"), list):
+        gettable.update(c["carry"]["ev"])
     x = c.get("exit")
     if isinstance(x, dict):
         for ev in sorted(set(has_refs(x.get("if")))):
@@ -702,11 +736,13 @@ def needed_keys(c):
     return out
 
 
-def text_problem(s):
+def text_problem(s, max_len=MAX_LINE):
     """Authoring problems of one text value, joined with '; ', or None."""
     out = []
-    if len(s) > MAX_LINE:
-        out.append("%d characters (max %d)" % (len(s), MAX_LINE))
+    if len(s) > max_len:
+        out.append("%d characters (max %d)" % (len(s), max_len))
+    if "\u2028" in s or "\u2029" in s:
+        out.append("U+2028/U+2029 line separator")
     low = s.lower()
     for f in FORBIDDEN:
         if f in low:
@@ -801,6 +837,88 @@ def check_texts(pack, texts, P):
             P.add("key parity: %s has %s, %s does not" % (a, k, b))
 
 
+def check_stories(pack, P):
+    """pack.js stories: shape, episodes are cases, a case in at most one story,
+    carry only on episodes after the first. Returns the valid story ids."""
+    cases = {c.get("id"): c for c in pack["cases"] if isinstance(c, dict)}
+    stories = pack.get("stories", [])
+    ids = []
+    if not isinstance(stories, list):
+        P.add("pack.js: stories is not a list")
+        stories = []
+    if len(stories) > MAX_STORIES:
+        P.add("pack.js: more than %d stories" % MAX_STORIES)
+    in_story = {}
+    for i, s in enumerate(stories):
+        if not isinstance(s, dict) or not is_id(s.get("id")):
+            P.add("pack.js: story %d: bad id" % i)
+            continue
+        tag = "pack.js: story %s" % s["id"]
+        if s["id"] in ids:
+            P.add(tag + ": duplicate id")
+            continue
+        ids.append(s["id"])
+        if "order" in s and not is_int(s["order"]):
+            P.add(tag + ": bad order")
+        eps = s.get("episodes")
+        if (not isinstance(eps, list) or not 1 <= len(eps) <= MAX_EPISODES
+                or not all(isinstance(e, str) for e in eps) or len(set(eps)) != len(eps)):
+            P.add("%s: needs 1-%d unique episode ids" % (tag, MAX_EPISODES))
+            continue
+        for j, e in enumerate(eps):
+            if e not in cases:
+                P.add("%s: episode %s is not a case of the pack" % (tag, e))
+            elif e in in_story:
+                P.add("%s: case %s is already in story %s" % (tag, e, in_story[e][0]))
+            else:
+                in_story[e] = (s["id"], j)
+    for cid, c in cases.items():
+        if "carry" in c and in_story.get(cid, (None, 0))[1] == 0:
+            P.add("case %s: carry is only allowed on an episode after the first" % cid)
+    return ids
+
+
+def check_story_texts(story_ids, texts, P):
+    """Text stories: {id: {title, blurb}}; a title for every story in every language."""
+    for lang, tj in sorted(texts.items()):
+        if not isinstance(tj, dict):
+            continue
+        tag = "text.%s.js" % lang
+        st = tj.get("stories", {})
+        if not isinstance(st, dict):
+            P.add(tag + ": stories is not an object")
+            continue
+        for sid, v in sorted(st.items()):
+            if sid not in story_ids:
+                P.add("%s: unused key stories.%s" % (tag, sid))
+            if not isinstance(v, dict) or not isinstance(v.get("title"), str) or not v["title"]:
+                P.add("%s: stories.%s needs a title" % (tag, sid))
+                continue
+            for f, mx in (("title", MAX_TITLE), ("blurb", MAX_BLURB)):
+                if f not in v:
+                    continue
+                if not isinstance(v[f], str):
+                    P.add("%s: stories.%s.%s is not a string" % (tag, sid, f))
+                    continue
+                pr = text_problem(v[f], mx)
+                if pr:
+                    P.add("%s: stories.%s.%s: %s" % (tag, sid, f, pr))
+            for k in v:
+                if k not in ("title", "blurb"):
+                    P.add("%s: stories.%s: unknown key %s" % (tag, sid, k))
+        for sid in story_ids:
+            if sid not in st:
+                P.add("%s: missing stories.%s" % (tag, sid))
+
+
+def default_app(pack_dir):
+    """Two levels up for .../app/packs/<pack>, else this repo's package/app."""
+    parent = os.path.dirname(pack_dir)
+    if os.path.basename(parent) == "packs" and os.path.basename(os.path.dirname(parent)) == "app":
+        return os.path.dirname(parent)
+    return REPO_APP
+
+
 def check_lang_strings(app, langs, P):
     keys = {}
     for lang in sorted(set(langs) | {"en"}):
@@ -851,10 +969,13 @@ def count_blocks(c, seen, lines):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("pack_dir", help="pack folder, e.g. package/app/packs/core")
+    ap.add_argument("--app", default=None,
+                    help="app folder with art/art.js and lang/ (default: two levels up under .../app/packs/, "
+                         "else package/app of this repo)")
     ap.add_argument("--langs", default="it,en", help="comma-separated language codes (default it,en)")
     args = ap.parse_args()
     pack_dir = os.path.abspath(args.pack_dir)
-    app = os.path.dirname(os.path.dirname(pack_dir))
+    app = os.path.abspath(args.app) if args.app else default_app(pack_dir)
     langs = [x.strip() for x in args.langs.split(",") if x.strip()]
     P = Problems()
     for lang in langs:
@@ -891,6 +1012,8 @@ def main():
     for a, label in ((shared, "shared art"), (own_art, "pack art")):
         if a is not None:
             check_art_files(a, P, label)
+    if own_art is not None and shared is not None and own_art["scales"] != shared["scales"]:
+        P.add("pack art: scales %r differ from the shared scales %r" % (own_art["scales"], shared["scales"]))
 
     texts = {}
     for lang in langs:
@@ -919,11 +1042,21 @@ def main():
             continue  # structure broken: skip the graph and text checks of this case
         P.extend(cc.flag_problems())
         seen = check_graph(c, P, "case %s" % c["id"])
+        per = {}
         for lang in langs:
             ct = ((texts.get(lang) or {}).get("cases") or {}).get(c["id"]) or {}
-            blocks[lang] += count_blocks(c, seen, ct.get("lines") or {})
+            per[lang] = count_blocks(c, seen, ct.get("lines") or {})
+            blocks[lang] += per[lang]
+        print("blocks %s: %s" % (c["id"], " ".join("%s=%d" % (lang, per[lang]) for lang in langs)))
+    story_ids = check_stories(pack, P)
     if not broken:
         check_texts(pack, texts, P)
+        check_story_texts(story_ids, texts, P)
+    for lang, tj in sorted(texts.items()):
+        if isinstance(tj, dict) and isinstance(tj.get("name"), str):
+            pr = text_problem(tj["name"], MAX_TITLE)
+            if pr:
+                P.add("text.%s.js: name: %s" % (lang, pr))
     check_lang_strings(app, langs, P)
 
     print("blocks: " + " ".join("%s=%d" % (lang, blocks[lang]) for lang in langs))
