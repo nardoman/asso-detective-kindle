@@ -56,7 +56,7 @@ KPM_FILES = {
     "text.en.js": 'ACEDET.addPackText({"format": 1, "pack": "kfixture", "lang": "en", "name": "KPM fixture", "cases": {}});\n',
 }
 KPM_ENTRY = '{"dir": "packs-ext/kpm-kfix-kpack/", "files": ["pack.js", "text.en.js"], "kind": "kpm"}'
-EVENTS_ENTRY = '"events": {"status": "none", "fresh": 0}'
+EVENTS_ENTRY = '"events": {"status": "off", "fresh": 0}'
 
 
 def msys(path):
@@ -146,7 +146,8 @@ def run_launch(pkg_dir, target, usb, kpmp, problems):
     os.makedirs(kpmp, exist_ok=True)
     env = dict(os.environ)
     env.update({"ACEDET_TARGET": msys(target), "ACEDET_USB_PACKS": msys(usb),
-                "ACEDET_KPM_PACKAGES": msys(kpmp), "ACEDET_NO_LAUNCH": "1"})
+                "ACEDET_KPM_PACKAGES": msys(kpmp), "ACEDET_NO_LAUNCH": "1",
+                "ACEDET_EVENTS_URL": "off", "ACEDET_EVENTS_CACHE": msys(target + "-events")})
     r = subprocess.run([SH, "launch.sh"], cwd=pkg_dir, env=env, capture_output=True, text=True,
                        stdin=subprocess.DEVNULL)
     where = "launch.sh in " + pkg_dir

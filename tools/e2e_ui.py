@@ -161,7 +161,8 @@ def launch_target(name, usb=(), env=None):
         shutil.copytree(src, os.path.join(usb_dir, os.path.basename(src)))
     e = dict(os.environ)
     e.update({"ACEDET_TARGET": msys(target), "ACEDET_USB_PACKS": msys(usb_dir),
-              "ACEDET_KPM_PACKAGES": msys(kpm_dir), "ACEDET_NO_LAUNCH": "1"})
+              "ACEDET_KPM_PACKAGES": msys(kpm_dir), "ACEDET_NO_LAUNCH": "1",
+              "ACEDET_EVENTS_URL": "off", "ACEDET_EVENTS_CACHE": msys(os.path.join(base, "events"))})
     e.update(env or {})
     r = subprocess.run([SH, "launch.sh"], cwd=PKG, env=e, capture_output=True, text=True,
                        stdin=subprocess.DEVNULL)
