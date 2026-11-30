@@ -90,7 +90,7 @@ ACEB.STR = {
     sec_stories: 'Storie', addStory: 'Aggiungi storia', storyTitle: 'Titolo', storyBlurb: 'Descrizione',
     episodes: 'Episodi', addEpisode: 'Aggiungi episodio:', sec_carry: 'Da portare dall\'episodio precedente',
     carryEv: 'Prove', carryFlags: 'Flag', noneYet: '(nessuno)',
-    sec_cast: 'Cast pronto', protagonist: 'Protagonisti', antagonist: 'Antagonisti', other: 'Altri',
+    sec_cast: 'Cast pronto', protagonist: 'Protagonisti', court: 'Tribunale', other: 'Altri personaggi',
     castNote: 'Tocca un personaggio per aggiungerlo al caso con posto, espressioni e nomi predefiniti.',
     sec_newchar: 'Nuovo personaggio', addChar: 'Aggiungi personaggio', name: 'Nome', seat: 'Posto',
     seat_defense: 'Difesa', seat_prosecution: 'Accusa', seat_witness: 'Testimone', seat_judge: 'Giudice', seat_none: 'Nessuno',
@@ -149,7 +149,7 @@ ACEB.STR = {
     sec_stories: 'Stories', addStory: 'Add story', storyTitle: 'Title', storyBlurb: 'Blurb',
     episodes: 'Episodes', addEpisode: 'Add episode:', sec_carry: 'Carried from the previous episode',
     carryEv: 'Evidence', carryFlags: 'Flags', noneYet: '(none)',
-    sec_cast: 'Ready-made cast', protagonist: 'Protagonists', antagonist: 'Antagonists', other: 'Others',
+    sec_cast: 'Ready-made cast', protagonist: 'Protagonists', court: 'Court', other: 'Other characters',
     castNote: 'Tap a character to add it to the case with its default seat, expressions and names.',
     sec_newchar: 'New character', addChar: 'Add character', name: 'Name', seat: 'Seat',
     seat_defense: 'Defense', seat_prosecution: 'Prosecution', seat_witness: 'Witness', seat_judge: 'Judge', seat_none: 'None',
@@ -507,7 +507,7 @@ function carryBody() {
 TABV.chars = () => {
   const c = curCase();
   let h = sec('cast', t('sec_cast'), () => '<div class="aceb-note">' + esc(t('castNote')) + '</div>' +
-    ['protagonist', 'antagonist', 'other'].map(role => row(t(role), '<div class="aceb-chips" data-f="cast-' + role + '">' +
+    ['protagonist', 'court', 'other'].map(role => row(t(role), '<div class="aceb-chips" data-f="cast-' + role + '">' +
       Object.keys(CAT.chars).sort().filter(id => CAT.chars[id].role === role).map(id => chip(
         img(artUrl('p_' + id + '_' + CAT.chars[id].x[0]), 48, 66) + esc(CAT.chars[id].names[S.lang] || id),
         { act: 'addcast', v: id }, own(c.chars, id), 'aceb-img')).join('') + '</div>')).join(''));
