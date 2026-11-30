@@ -68,7 +68,7 @@ def owl_bookend(cv, x, y):
         ".kmmmmmk.",
         "kkkkkkkkk",
         "kdddddddk",
-    ], {"k": K, "m": 7, "w": 12, "l": 9, "d": 4})
+    ], {"k": K, "m": 10, "w": W, "l": 13, "d": 6})
 
 
 def clock(cv, x, y, r):
@@ -200,10 +200,11 @@ def bg_visit():
     for k in range(3):
         cv.line([(90 + 6 * k, 14), (110 + 6 * k, 34)], W)
     cv.line([(76, 12), (76, 61)], 4, width=2)
-    cv.ellipse(42, 20, 62, 40, outline=6)
-    cv.rect(48, 26, 2, 3, fill=6)
-    cv.rect(55, 26, 2, 3, fill=6)
-    cv.line([(47, 36), (49, 34), (55, 34), (57, 36)], 6)
+    cv.ellipse(42, 20, 62, 40, outline=3)
+    cv.ellipse(43, 21, 61, 39, outline=3)
+    cv.rect(48, 26, 2, 3, fill=3)
+    cv.rect(55, 26, 2, 3, fill=3)
+    cv.line([(47, 36), (49, 34), (55, 34), (57, 36)], 3)
     cv.spot("glass", 39, 17, 27, 27)
     # counter with the visitor's telephone
     cv.rect(0, 62, 124, 6, fill=9, outline=K)
@@ -224,6 +225,8 @@ def bg_manuscripts():
     floor(cv, 66, WOOD)
     # left shelf, with three missing books in the third row
     bookshelf(cv, 1, 4, 40, 4, 16, seed=11, gaps={2: (16, 30)})
+    cv.rect(16, 39, 14, 13, fill=8, outline=12)            # the bare, dust-free slot
+    cv.line([(18, 41), (18, 50)], 10)
     cv.spot("shelf_gap", 15, 39, 16, 14)
     # right shelf, with a lonely owl bookend in the second row
     bookshelf(cv, 109, 4, 40, 4, 16, seed=23, owl=(1, 134))

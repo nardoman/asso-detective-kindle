@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 """Generate the Ace Detective art.
 
-Usage: make_art.py [--style pixel|silhouette] [--preview]
+Usage: make_art.py [--style pixel|silhouette] [--preview | --before-after]
 
 Draws every background, portrait, evidence icon and still at base resolution
 (16 greys), saves each one as palette PNGs at scales 2-10 and writes the shared
 art manifest: package/app/art/<id>@<s>.png + art.js (every built-in image).
 It also writes the library cover (package/app/icon.png, docs/images/cover.png)
 and the '# Icon:' line of package/scriptlet/acedetective.sh. --preview adds the
-labelled contact sheets docs/images/art/sheet-*.png (scale 4). --style
-silhouette writes the same files in the fallback style (dark shapes with white
-features, 3-grey backgrounds). The output is deterministic. Exits 1 with a
-problem list when a check fails. Requires Pillow and Georgia Bold.
+labelled contact sheets docs/images/art/sheet-*.png (scale 4; sheet-hotspots.png
+outlines every hotspot, which the game never shows) and director-expressions.png
+(scale 6). --before-after writes only docs/images/art/director-before-after.png
+(the v1.0 director from git next to the current one; not deterministic across
+checkouts, so it is not part of --preview). --style silhouette writes the same
+files in the fallback style (dark shapes with white features, 3-grey
+backgrounds). The output is deterministic. Exits 1 with a problem list when a
+check fails. Requires Pillow and Georgia Bold.
 """
 import argparse
 import io
 import json
 import os
+import subprocess
 import sys
 
 from PIL import Image, ImageDraw, ImageFont
@@ -36,6 +41,9 @@ SHEETS = os.path.join(DOCS, "art")
 FONT = cover.FONT
 PREVIEW_SCALE = 4
 MIN_SPOT = 8
+MAX_SPOT_Y = 80          # the text box may cover the bottom 15 rows (30 when the bar wraps)
+EXPR_SCALE = 6
+BEFORE_AFTER_REV = "0aec2ff"
 
 EXPECTED_PORTRAITS = {
     "ace": ["normal", "confident", "sweat", "point"],
@@ -100,11 +108,30 @@ def check_all(art):
                 problems.append("%s: spot %s is %dx%d, smaller than %d" % (name, sname, w, h, MIN_SPOT))
             if x < 0 or y < 0 or x + w > cv.w or y + h > cv.h:
                 problems.append("%s: spot %s %s is outside the canvas" % (name, sname, [x, y, w, h]))
+            if y > MAX_SPOT_Y:
+                problems.append("%s: spot %s starts at row %d, below row %d (the text box may cover it)"
+                                % (name, sname, y, MAX_SPOT_Y))
         for i, (a, ra) in enumerate(rects):
             for b, rb in rects[i + 1:]:
                 if ra[0] <= rb[0] + rb[2] and rb[0] <= ra[0] + ra[2] and \
                         ra[1] <= rb[1] + rb[3] and rb[1] <= ra[1] + ra[3]:
                     problems.append("%s: spots %s and %s overlap or touch" % (name, a, b))
+    problems += check_distinct("director")
+    return problems
+
+
+def check_distinct(char):
+    """The expressions of char must use pairwise different eye and mouth stamps."""
+    problems = []
+    exprs = chars.CHARS[char]["expr"]
+    for part in ("eyes", "mouth"):
+        seen = {}
+        for e, spec in exprs.items():
+            if spec[part] in seen:
+                problems.append("p_%s: expressions %s and %s share the %s stamp %r"
+                                % (char, seen[spec[part]], e, part, spec[part]))
+            else:
+                seen[spec[part]] = e
     return problems
 
 
@@ -221,8 +248,11 @@ def write_sheets(art):
     s = PREVIEW_SCALE
     out = []
     bg_ids = list(bgs.SHARED)
-    sheet = grid([(n, bg_tile(by_id[n][2])) for n in bg_ids], 3)
-    out.append(("sheet-backgrounds.png", sheet))
+    out.append(("sheet-backgrounds.png", grid([(n, by_id[n][2].preview(s)) for n in bg_ids], 3)))
+    spot_ids = [n for n in bg_ids if by_id[n][2].spots]
+    out.append(("sheet-hotspots.png", grid([(n, bg_tile(by_id[n][2])) for n in spot_ids], 3)))
+    tiles = [(e, by_id["p_director_" + e][2].preview(EXPR_SCALE)) for e in EXPECTED_PORTRAITS["director"]]
+    out.append(("director-expressions.png", grid(tiles, 4)))
     tiles = []
     for pid, char, expr in chars.portraits():
         tiles.append((pid, by_id[pid][2].preview(s)))
@@ -253,12 +283,47 @@ def write_sheets(art):
     return paths
 
 
+def write_before_after(art):
+    """docs/images/art/director-before-after.png: row 1 the v1.0 director portraits
+    (read from git at BEFORE_AFTER_REV), row 2 the current ones, at EXPR_SCALE."""
+    by_id = {a[0]: a for a in art}
+    tiles, after = [], []
+    for e in EXPECTED_PORTRAITS["director"]:
+        rel = "package/app/packs/core/art/p_director_%s@%d.png" % (e, EXPR_SCALE)
+        r = subprocess.run(["git", "-C", ROOT, "show", "%s:%s" % (BEFORE_AFTER_REV, rel)],
+                           stdin=subprocess.DEVNULL, capture_output=True)
+        if r.returncode != 0:
+            return None, ["git show %s:%s failed: %s" % (BEFORE_AFTER_REV, rel, r.stderr.decode("utf-8", "replace").strip())]
+        old = Image.open(io.BytesIO(r.stdout)).convert("RGBA")
+        bg = Image.new("RGBA", old.size, (238, 238, 238, 255))
+        bg.alpha_composite(old)
+        tiles.append(("%s (v1.0)" % e, bg.convert("L")))
+        after.append(("%s (v1.1)" % e, by_id["p_director_" + e][2].preview(EXPR_SCALE)))
+    os.makedirs(SHEETS, exist_ok=True)
+    path = os.path.join(SHEETS, "director-before-after.png")
+    buf = io.BytesIO()
+    grid(tiles + after, 4).save(buf, "PNG", optimize=True)
+    write_bytes(path, buf.getvalue())
+    return path, []
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description="Generate the Ace Detective art")
     ap.add_argument("--style", choices=["pixel", "silhouette"], default="pixel")
     ap.add_argument("--preview", action="store_true", help="also write docs/images/art/sheet-*.png")
+    ap.add_argument("--before-after", action="store_true",
+                    help="only write docs/images/art/director-before-after.png (v1.0 from git %s)"
+                    % BEFORE_AFTER_REV)
     args = ap.parse_args(argv)
     art = build_all(args.style)
+    if args.before_after:
+        path, problems = write_before_after(art)
+        if problems:
+            print("make_art: %d problem(s)" % len(problems))
+            print("\n".join(problems))
+            return 1
+        print("wrote " + path)
+        return 0
     problems = check_all(art)
     if problems:
         print("make_art: %d problem(s)" % len(problems))

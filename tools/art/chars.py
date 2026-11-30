@@ -18,6 +18,8 @@ BROWS = {
     "arch": (-1, [".ddd.", "d...d"]),
     "worry": (0, ["...dd", "ddd.."]),
     "angry": (0, ["dd...", "..ddd"]),
+    # wider than 5: the inner ends reach the middle, so the two brows meet above the nose
+    "furious": (-2, ["dd.....", "dddd...", ".ddddd.", "...dddd", ".....dd"]),
 }
 EYES = {  # name: (dy, rows, mirror on the right side)
     "open": (0, [".kkk.", "kwkkk", "kkkkk", ".kkk."], False),
@@ -29,6 +31,8 @@ EYES = {  # name: (dy, rows, mirror on the right side)
     "cry": (0, ["k....", ".kk..", "...kk", ".kk..", "k...."], True),
     "x": (0, ["k...k", ".k.k.", "..k..", ".k.k.", "k...k"], False),
     "down": (2, ["kkkkk", ".kkk."], False),
+    "glare": (1, ["kk...", "kkkkk", "kkkwk", ".kkk."], True),
+    "teary": (1, [".kkk.", "k...k", "kkwkk", "kkkkk", ".mmm."], False),
 }
 MOUTHS = {
     "smile": ["k......k", ".kkkkkk."],
@@ -43,6 +47,9 @@ MOUTHS = {
     "shout": ["kkkkkkkk", "kddddddk", ".kddddk.", "..kkkk.."],
     "wail": ["kkkkkkkk", "kddddddk", "kdwwwwdk", ".kkkkkk."],
     "teeth": ["kkkkkkkk", "kwkwkwkk", "kkkkkkkk"],
+    "pucker": ["..kkkk..", ".kmmmmk.", "kmmddmmk", ".kmmmmk.", "..kkkk.."],
+    "growl": ["..kkkkkk..", ".kwkwkwwk.", "kkkkkkkkkk", "k.kwkwkk.k", "k..kkkk..k"],
+    "sob": ["...kkkk...", "..kddddk..", ".kddddddk.", "kddkkkkddk", "kkk....kkk"],
 }
 SWEAT = ["...k...", "..kwk..", ".kwwwk.", "kwwwwwk", "kwwwwwk", ".kwwwk.", "..kkk.."]
 BLUSH = ["m.m.m", ".m.m."]
@@ -51,6 +58,10 @@ VEIN = ["k.k.k", ".k.k.", "k.k.k"]
 ZZZ_BIG = ["kkkkk", "...k.", "..k..", ".k...", "kkkkk"]
 ZZZ_SMALL = ["kkkk", "..k.", ".k..", "kkkk"]
 FINGER = [".kkk.", "ksssk", "ksssk", "ksssk", "ksssk", "ksssk", "ksssk", "ksssk", "ksssk"]
+VEIN_BIG = [".kk.kk.", "kwk.kwk", "kk...kk", ".......", "kk...kk", "kwk.kwk", ".kk.kk."]
+TEAR_STREAM = ["kwk"] * 11 + ["kwk", ".k."]
+GLOOM = ["k.k.k", "k.k.k", "k.k.k", "....."]
+SSS = [".kk", "k..", ".k.", "..k", "kk."]
 
 
 def face_palette(spec):
@@ -68,7 +79,9 @@ def draw_face(cv, spec, expr, pal):
         brows = (brows, brows)
     for side, name in enumerate(brows):
         dy, rows = BROWS[name]
-        cv.stamp(FX + 3 + 9 * side, FY + dy + spec.get("brow_dy", 0), rows, pal, mirror=bool(side))
+        # a brow wider than 5 keeps its outer end and grows towards the nose
+        x = FX + 3 + (9 - (len(rows[0]) - 5)) * side
+        cv.stamp(x, FY + dy + spec.get("brow_dy", 0), rows, pal, mirror=bool(side))
     dy, rows, mir = EYES[eyes]
     for side in (0, 1):
         cv.stamp(FX + 3 + 9 * side, FY + 3 + dy, rows, pal, mirror=mir and bool(side))
@@ -99,6 +112,29 @@ def draw_extras(cv, spec, expr, pal):
             fist = pal.get("s")
             cv.ellipse(25, 45, 39, 57, fill=2 if fist is None else fist, outline=W if fist is None else K)
             cv.stamp(FX + 8, FY + 8, FINGER, pal)
+        elif e == "shush2":
+            # forearm rising from the lower left, fist at the chin, index finger across the lips
+            skin = pal.get("s")
+            fill, edge = (2, W) if skin is None else (skin, K)
+            sleeve = 2 if skin is None else spec["suit"] + 1
+            cv.poly([(6, 87), (10, 74), (22, 54), (30, 50), (34, 56), (24, 70), (20, 87)],
+                    fill=sleeve, outline=edge)
+            cv.ellipse(24, 43, 38, 55, fill=fill, outline=edge)                       # fist
+            cv.line([(27, 48), (35, 48)], edge)
+            cv.rect(31, FY + 6, 3, 14, fill=fill, outline=edge)                       # index finger
+            cv.px(32, FY + 7, 15 if skin is not None else 2)                          # nail
+        elif e == "steam":
+            for (x0, y0) in ((3, 2), (49, 3)):
+                cv.ellipse(x0, y0 + 2, x0 + 6, y0 + 8, fill=W, outline=K)
+                cv.ellipse(x0 + 4, y0, x0 + 11, y0 + 7, fill=W, outline=K)
+                cv.ellipse(x0 + 2, y0 + 5, x0 + 9, y0 + 11, fill=W, outline=K)
+                cv.rect(x0 + 3, y0 + 4, 5, 3, fill=W)
+        elif e == "vein_big":
+            cv.stamp(40, FY - 11, VEIN_BIG, pal)
+        elif e == "tearstream":
+            cv.stamp(FX + 3, FY + 9, TEAR_STREAM, pal)
+        elif e == "gloom":
+            cv.stamp(FX + 8, FY - 7, GLOOM, pal)
         elif e in HANDS:
             pass  # drawn by draw_hands, before the outline
         else:
@@ -313,9 +349,11 @@ CHARS = {
     "director": {"base": base_director, "skin": 13, "suit": 6, "hair": 4, "brow": 3,
                  "expr": {
                      "normal": {"brows": "flat", "eyes": "half", "mouth": "flat"},
-                     "shush": {"brows": "angry", "eyes": "shut", "mouth": "small_o", "extras": ["shush"]},
-                     "angry": {"brows": "angry", "eyes": "open", "mouth": "shout", "extras": ["vein"]},
-                     "sad": {"brows": "worry", "eyes": "down", "mouth": "frown", "extras": ["tears"]},
+                     "shush": {"brows": "high", "eyes": "closed", "mouth": "pucker", "extras": ["shush2"]},
+                     "angry": {"brows": "furious", "eyes": "glare", "mouth": "growl",
+                               "extras": ["vein_big", "steam"]},
+                     "sad": {"brows": "worry", "eyes": "teary", "mouth": "sob",
+                             "extras": ["tearstream", "gloom"]},
                  }},
     "prosecutor": {"base": base_prosecutor, "after": mustache_prosecutor, "skin": 13, "suit": 3,
                    "hair": 1, "brow": 1, "mouth_dy": 2,
@@ -362,6 +400,10 @@ def build_expr(char, expr, style="pixel"):
         z = W if style == "silhouette" else K
         cv.stamp(56, 1, ZZZ_BIG, {"k": z})
         cv.stamp(50, 9, ZZZ_SMALL, {"k": z})
+    if "shush2" in expr.get("extras", ()):
+        z = W if style == "silhouette" else K
+        for k in range(3):
+            cv.stamp(48 + 5 * k, 39 + k, SSS, {"k": z})
     return cv
 
 
