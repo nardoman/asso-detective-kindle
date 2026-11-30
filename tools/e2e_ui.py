@@ -14,6 +14,10 @@ data-id). Each run plays its walks, each walk with a fresh localStorage:
   300x400 dpr 2, English: investigation; checks (m), (q)
   story2, 600x800 dpr 1, English: the two-episode fixture tools/fixtures/story2,
       installed as a USB pack by package/launch.sh (Git sh), with (r), (p), (m)
+  event, 600x800 dpr 1, Italian and English: events/ev-cake-1.0.0.tar extracted into
+      a scratch event cache, installed by package/launch.sh with the index URL on a
+      closed port (status cached); walkthrough_event from the Events menu to the
+      end screen with (s), (b), (c), (f), (g), (j), (l), (o), (p), (m)
 Walkthrough checks are 'check:<letter>[.<part>][:<arg>...]'; the arguments
 carry the case constants, so one check serves several cases. Verbs: next*,
 nextto:<shout>, menu:<story|cases|events>, case:<pack>:<case>, open:<act>,
@@ -44,6 +48,8 @@ Checks:
   (r) story mode: a later episode is locked before the previous one is solved
       (r.locked:<case>), unlocked after (r.unlocked:<case>), and the carried
       evidence is in its record at its first investigation screen (r.record:<ev>)
+  (s) Events shows #events-status equal to the given string (s:<key>, default
+      eventsCached) and the event case row with status New
   (u) the language screen switches the title text to the other language and back
   (v) a corrupt save shows savedLost once, then the prologue
   (w) after the case is solved its row in the menu shows Continue / New game;
@@ -74,8 +80,10 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 
@@ -117,6 +125,7 @@ CHECKS = [
     ("p", "the investigation box shows the idle line or fallback, examineHint in examine mode"),
     ("q", "scene height and a box holding a plate and 3 lines"),
     ("r", "an episode is locked until the previous one is solved; carried evidence in its record"),
+    ("s", "Events shows the cached-events status line and the cached event case"),
     ("u", "the language screen switches the title text and back"),
     ("v", "a corrupt save shows savedLost once, then the prologue"),
     ("w", "a solved case's row: Continue / New game, New game armed, then it starts"),
@@ -131,8 +140,35 @@ WALK_C1 = {"name": "c1", "file": "walkthrough_c1.json", "pack": "core", "case": 
 WALK_EP1 = {"name": "ep1", "file": "walkthrough_ep1.json", "pack": "story", "case": "ep1", "url": None, "auto": "opq"}
 WALK_STORY2 = {"name": "story2", "file": "walkthrough_story2.json", "pack": "story2", "case": "a",
                "url": "story2", "auto": "p"}
-# launch_target() inputs per target name: USB pack folders and extra environment.
-TARGETS = {"story2": {"usb": [os.path.join(TOOLS, "fixtures", "story2")], "env": {}}}
+WALK_EVENT = {"name": "event", "file": "walkthrough_event.json", "pack": "ev-cake", "case": "cake",
+              "url": "event", "auto": "op"}
+EVENT_TAR = os.path.join(ROOT, "events", "ev-cake-1.0.0.tar")
+
+
+def prep_event_cache():
+    """The 'event' target: events/ev-cake-1.0.0.tar extracted into a scratch
+    cache with its .version, and an index URL on a closed local port, so
+    launch.sh installs the cached event with status cached."""
+    cache = os.path.join(SCRATCH, "event-cache")
+    shutil.rmtree(cache, ignore_errors=True)
+    os.makedirs(cache)
+    with tarfile.open(EVENT_TAR) as tf:
+        tf.extractall(cache, filter="data")
+    with open(os.path.join(cache, "ev-cake", ".version"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("1.0.0\n")
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return {"ACEDET_EVENTS_CACHE": msys(cache), "ACEDET_WIFI": "on",
+            "ACEDET_EVENTS_URL": "http://127.0.0.1:%d/events/index.txt" % port,
+            "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
+
+
+# launch_target() inputs per target name: USB pack folders, extra environment and
+# an optional function returning more environment (called once, after SCRATCH is set).
+TARGETS = {"story2": {"usb": [os.path.join(TOOLS, "fixtures", "story2")], "env": {}},
+           "event": {"usb": [], "env": {}, "prep": prep_event_cache}}
 
 RUNS = [
     {"w": 600, "h": 800, "dpr": 1, "lang": "it", "full": True, "scene_h": 600, "walks": [WALK_C1, WALK_EP1]},
@@ -145,6 +181,10 @@ RUNS = [
      "walks": [WALK_C1]},
     {"name": "story2", "w": 600, "h": 800, "dpr": 1, "lang": "en", "full": True, "scene_h": 600, "docs": False,
      "walks": [WALK_STORY2]},
+    {"name": "event", "w": 600, "h": 800, "dpr": 1, "lang": "it", "full": True, "scene_h": 600,
+     "walks": [WALK_EVENT]},
+    {"name": "event", "w": 600, "h": 800, "dpr": 1, "lang": "en", "full": True, "scene_h": 600,
+     "walks": [WALK_EVENT]},
 ]
 
 
@@ -885,6 +925,14 @@ class Run:
             ids = self.list_ids("ev")
             check(ev in ids, "carried %s not in the court record %r" % (ev, ids))
             self.click("[data-act=back]")
+        elif name == "s":
+            want = S[args[0] if args else "eventsCached"]
+            self.menu("events")
+            got = self.text("#events-status")
+            check(norm(got) == norm(want), "#events-status %r, expected %r" % (got, want))
+            check(not self.exists("#no-events"), "#no-events shown with a cached event")
+            self.find_row(self.row())
+            check(self.text("#case-status-%s-%s" % (self.pack, self.cid)) == S["statusNew"], "event status is not new")
         elif name == "u":
             self.is_screen("title")
             orig = self.lang
@@ -1016,7 +1064,10 @@ def main():
             if w["url"] and w["url"] not in urls:
                 t = TARGETS[w["url"]]
                 try:
-                    urls[w["url"]] = launch_target(w["url"], usb=t["usb"], env=t["env"])
+                    env = dict(t["env"])
+                    if t.get("prep"):
+                        env.update(t["prep"]())
+                    urls[w["url"]] = launch_target(w["url"], usb=t["usb"], env=env)
                 except RuntimeError as e:
                     print("e2e_ui: %s" % e)
                     return 1

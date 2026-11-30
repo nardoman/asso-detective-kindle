@@ -1,0 +1,14 @@
+[
+  "menu:events", "check:s:eventsCached", "shot:menu-events",
+  "case:ev-cake:cake", "check:b:pro_1", "next*",
+  "check:f.no",
+  "examine:fridge", "next*", "check:c:label",
+  "examine:table", "next*", "check:c:napkin",
+  "examine:bin", "next*",
+  "check:f.yes",
+  "exit", "next*",
+  "press:ce1.s1", "next*", "press:ce1.s2", "next*", "press:ce1.s3", "next*", "check:g:ce1",
+  "present:napkin@ce1.s2", "next*",
+  "demand:label", "nextto:notguilty", "check:l.still", "next*", "check:l.end",
+  "totitle", "check:l:events", "check:j"
+]
