@@ -16,7 +16,9 @@ Run after `build.py base`. It:
   4. runs `sh launch.sh` from the extracted acedetective/pkg and from package/
      with ACEDET_TARGET, ACEDET_USB_PACKS, ACEDET_KPM_PACKAGES set to scratch
      folders and ACEDET_NO_LAUNCH=1, and checks the copied app, the copied
-     fixture pack and generated/index.js;
+     fixture pack (kind usb), a KPM-package fixture
+     (<packages>/kfix/acedetective-pack/kpack/, kind kpm, first run only) and
+     generated/index.js (kind per pack, events status none);
   5. checks that the kpkg's manifest.json has the version of package/manifest.json.
 The scratch folder is --scratch, else $ACEDET_SCRATCH, else %TEMP%/acedet-launch.
 Prints 'test_launch: OK' and exits 0, or prints the problems and exits 1.
@@ -47,7 +49,14 @@ FIXTURE_FILES = {
     "text.en.js": 'ACEDET.addPackText({"format": 1, "pack": "fixture", "lang": "en", "name": "Fixture", "cases": {}});\n',
     "art.js": 'ACEDET.addArt({"dir": "art/", "items": {"x": {"h": 1, "w": 1}}, "pack": "fixture", "scales": [2]});\n',
 }
-FIXTURE_ENTRY = '{"dir": "packs-ext/usb-fixture/", "files": ["pack.js", "art.js", "text.en.js"]}'
+FIXTURE_ENTRY = '{"dir": "packs-ext/usb-fixture/", "files": ["pack.js", "art.js", "text.en.js"], "kind": "usb"}'
+KPM_PKG, KPM_PACK = "kfix", "kpack"
+KPM_FILES = {
+    "pack.js": 'ACEDET.addPack({"format": 1, "id": "kfixture", "version": [1, 0, 0], "cases": []});\n',
+    "text.en.js": 'ACEDET.addPackText({"format": 1, "pack": "kfixture", "lang": "en", "name": "KPM fixture", "cases": {}});\n',
+}
+KPM_ENTRY = '{"dir": "packs-ext/kpm-kfix-kpack/", "files": ["pack.js", "text.en.js"], "kind": "kpm"}'
+EVENTS_ENTRY = '"events": {"status": "none", "fresh": 0}'
 
 
 def msys(path):
@@ -116,19 +125,30 @@ def make_fixture(usb):
     img.save(os.path.join(d, "art", "bad name.png"))
 
 
+def make_kpm_fixture(kpmp):
+    """Writes the KPM-package fixture <kpmp>/kfix/acedetective-pack/kpack/."""
+    shutil.rmtree(kpmp, ignore_errors=True)
+    d = os.path.join(kpmp, KPM_PKG, "acedetective-pack", KPM_PACK)
+    os.makedirs(d)
+    for name, text in KPM_FILES.items():
+        with open(os.path.join(d, name), "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+
 def sh_n(path, problems):
-    r = subprocess.run([SH, "-n", msys(path)], capture_output=True, text=True)
+    r = subprocess.run([SH, "-n", msys(path)], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     if r.returncode != 0:
         problems.append("sh -n %s: exit %d %s" % (path, r.returncode, (r.stderr or "").strip()))
 
 
-def run_launch(pkg_dir, target, usb, nokpm, problems):
+def run_launch(pkg_dir, target, usb, kpmp, problems):
     shutil.rmtree(target, ignore_errors=True)
-    os.makedirs(nokpm, exist_ok=True)
+    os.makedirs(kpmp, exist_ok=True)
     env = dict(os.environ)
     env.update({"ACEDET_TARGET": msys(target), "ACEDET_USB_PACKS": msys(usb),
-                "ACEDET_KPM_PACKAGES": msys(nokpm), "ACEDET_NO_LAUNCH": "1"})
-    r = subprocess.run([SH, "launch.sh"], cwd=pkg_dir, env=env, capture_output=True, text=True)
+                "ACEDET_KPM_PACKAGES": msys(kpmp), "ACEDET_NO_LAUNCH": "1"})
+    r = subprocess.run([SH, "launch.sh"], cwd=pkg_dir, env=env, capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL)
     where = "launch.sh in " + pkg_dir
     if r.returncode != 0:
         problems.append("%s: exit %d\n%s%s" % (where, r.returncode, r.stdout, r.stderr))
@@ -140,7 +160,7 @@ def run_launch(pkg_dir, target, usb, nokpm, problems):
         problems.append(where + ": no generated/index.js")
         return None
     text = read(idx).decode("utf-8")
-    for s in ('"lang/en.js"', '"lang/it.js"', '"art/art.js"', '"packs/core/"', '"art.js"'):
+    for s in ('"lang/en.js"', '"lang/it.js"', '"art/art.js"', '"packs/core/"', '"art.js"', '"kind": "builtin"', EVENTS_ENTRY):
         if s not in text:
             problems.append("%s: generated/index.js lacks %s" % (where, s))
     print("%s: exit 0, %s" % (where, text.strip()))
@@ -159,6 +179,16 @@ def check_fixture(target, text, problems):
     if text is not None and FIXTURE_ENTRY not in text:
         problems.append("fixture: generated/index.js lacks " + FIXTURE_ENTRY)
     print("USB fixture pack checked in %s" % target)
+
+
+def check_kpm_fixture(target, text, problems):
+    ext = os.path.join(target, "packs-ext", "kpm-%s-%s" % (KPM_PKG, KPM_PACK))
+    for name in KPM_FILES:
+        if not os.path.isfile(os.path.join(ext, name)):
+            problems.append("KPM fixture: %s not copied to %s" % (name, ext))
+    if text is not None and KPM_ENTRY not in text:
+        problems.append("KPM fixture: generated/index.js lacks " + KPM_ENTRY)
+    print("KPM-package fixture pack checked in %s" % target)
 
 
 def main(argv):
@@ -190,9 +220,12 @@ def main(argv):
     usb = os.path.join(root, "acedetective", "packs")
     make_fixture(usb)
     nokpm = os.path.join(scratch, "no-kpm")
+    kpmp = os.path.join(scratch, "kpm-packages")
+    make_kpm_fixture(kpmp)
     tzip = os.path.join(scratch, "target-zip")
-    text = run_launch(os.path.join(root, "acedetective", "pkg"), tzip, usb, nokpm, problems)
+    text = run_launch(os.path.join(root, "acedetective", "pkg"), tzip, usb, kpmp, problems)
     check_fixture(tzip, text, problems)
+    check_kpm_fixture(tzip, text, problems)
     run_launch(PKG, os.path.join(scratch, "target-pkg"), usb, nokpm, problems)
     with tarfile.open(kpkg, "r:gz") as tf:
         m = None

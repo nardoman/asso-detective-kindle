@@ -67,8 +67,9 @@ ART_FILE_RX = re.compile(r"^[A-Za-z0-9._@-]+$")  # art PNGs are <name>@<scale>.p
 def build_index(app_dir=APP):
     """Returns the ACEDET_INDEX object for app_dir: lang/*.js, the shared
     art/art.js (if present) and, for every packs/<dir>/ containing pack.js,
-    pack.js, its art.js (if present) and its text.*.js files. The key order
-    (langs, art, packs) is the one launch.sh writes."""
+    pack.js, its art.js (if present) and its text.*.js files, with kind
+    builtin, and the events status none (launch.sh fills it on the device).
+    The key order (langs, art, packs, events) is the one launch.sh writes."""
     langs = []
     lang_dir = os.path.join(app_dir, "lang")
     if os.path.isdir(lang_dir):
@@ -86,9 +87,9 @@ def build_index(app_dir=APP):
                            if nm.startswith("text.") and nm.endswith(".js") and FILE_RX.match(nm)
                            and os.path.isfile(os.path.join(full, nm)))
             art = ["art.js"] if os.path.isfile(os.path.join(full, "art.js")) else []
-            packs.append({"dir": "packs/" + d + "/", "files": ["pack.js"] + art + texts})
+            packs.append({"dir": "packs/" + d + "/", "files": ["pack.js"] + art + texts, "kind": "builtin"})
     shared_art = ["art/art.js"] if os.path.isfile(os.path.join(app_dir, "art", "art.js")) else []
-    return {"langs": langs, "art": shared_art, "packs": packs}
+    return {"langs": langs, "art": shared_art, "packs": packs, "events": {"status": "none", "fresh": 0}}
 
 
 def cmd_index(_args):

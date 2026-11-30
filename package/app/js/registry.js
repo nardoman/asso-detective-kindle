@@ -11,6 +11,9 @@
   var DIR_RX = /^([a-z0-9_-]+\/)*$/;
   var TEXT_MAPS = ['chars', 'locations', 'topics', 'ces', 'demands', 'labels', 'lines'];
   var MAX_LINE = 600, MAX_ART = 200, MAX_SCALE = 10;
+  var MAX_STORIES = 10, MAX_EPISODES = 20, MAX_TITLE = 200, MAX_FRESH = 20;
+  var KINDS = { builtin: 1, kpm: 1, event: 1, usb: 1 };
+  var EVENT_STATUS = { none: 1, ok: 1, cached: 1, offline: 1, off: 1, timeout: 1, error: 1, notools: 1 };
 
   D.langs = {};
   D.langOrder = [];
@@ -21,8 +24,14 @@
   D.art = null;
   D.packArt = {};
   D.messages = [];
+  /* Result of launch.sh's events step, from the index. */
+  D.events = { status: 'none', fresh: 0 };
 
   function own(o, k) { return o !== null && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k); }
+  function indexOf(a, x) {
+    for (var i = 0; i < a.length; i++) if (a[i] === x) return i;
+    return -1;
+  }
   function isArray(x) { return Object.prototype.toString.call(x) === '[object Array]'; }
   function isObj(x) { return x !== null && typeof x === 'object' && !isArray(x); }
   function isInt(x) { return typeof x === 'number' && x === Math.floor(x) && isFinite(x); }
@@ -93,7 +102,7 @@
       if (typeof json.id !== 'string' || !PACK_RX.test(json.id)) { log('pack rejected: bad id'); return false; }
       if (own(D.packs, json.id)) { log('pack ' + json.id + ' already registered, ignored'); return false; }
       if (!validVersion(json.version)) { log('pack ' + json.id + ' rejected: bad version'); return false; }
-      var pack = { id: json.id, version: json.version.slice(0), cases: [], dir: null };
+      var pack = { id: json.id, version: json.version.slice(0), cases: [], dir: null, kind: 'builtin', stories: [] };
       var seen = {}, q, err, c, cid;
       var cases = isArray(json.cases) ? json.cases : [];
       for (q = 0; q < cases.length; q++) {
@@ -105,6 +114,8 @@
         seen[c.id] = true;
         pack.cases.push(c);
       }
+      if (own(json, 'stories')) pack.stories = readStories(json.id, json.stories);
+      cutStories(pack);
       D.packs[json.id] = pack;
       D.packOrder.push(json.id);
       return true;
@@ -112,6 +123,78 @@
       log('pack rejected: ' + e);
       return false;
     }
+  };
+
+  /* pack.js "stories": checked copies {id, order, episodes}. A case listed by
+     an earlier story ends the later story's episode list there. */
+  function readStories(pid, list) {
+    var out = [], ids = {}, used = {}, i, j, s, tag, eps, e;
+    if (!isArray(list)) { log('pack ' + pid + ': stories dropped: not a list'); return out; }
+    if (list.length > MAX_STORIES) log('pack ' + pid + ': only the first ' + MAX_STORIES + ' stories kept');
+    for (i = 0; i < list.length && i < MAX_STORIES; i++) {
+      s = list[i];
+      if (!isObj(s) || typeof s.id !== 'string' || !ID_RX.test(s.id)) { log('pack ' + pid + ': story ' + i + ' dropped: bad id'); continue; }
+      tag = 'pack ' + pid + ': story ' + s.id;
+      if (own(ids, s.id)) { log(tag + ' dropped: duplicate id'); continue; }
+      if (own(s, 'order') && !isInt(s.order)) { log(tag + ' dropped: bad order'); continue; }
+      if (!strList(s.episodes) || s.episodes.length < 1 || s.episodes.length > MAX_EPISODES) { log(tag + ' dropped: needs 1-' + MAX_EPISODES + ' episodes'); continue; }
+      eps = [];
+      for (j = 0; j < s.episodes.length; j++) {
+        e = s.episodes[j];
+        if (own(used, e)) { log(tag + ' cut at ' + e + ': already in story ' + used[e]); break; }
+        if (indexOf(eps, e) >= 0) { log(tag + ' cut at ' + e + ': listed twice'); break; }
+        eps.push(e);
+      }
+      for (j = 0; j < eps.length; j++) used[eps[j]] = s.id;
+      ids[s.id] = true;
+      out.push({ id: s.id, order: own(s, 'order') ? s.order : null, episodes: eps });
+    }
+    return out;
+  }
+
+  /* Ends each story at its first episode that is not a registered case and
+     drops the stories left empty. */
+  function cutStories(pack) {
+    var keep = [], i, j, s, has = {};
+    for (i = 0; i < pack.cases.length; i++) has[pack.cases[i].id] = true;
+    for (i = 0; i < pack.stories.length; i++) {
+      s = pack.stories[i];
+      for (j = 0; j < s.episodes.length; j++) {
+        if (!own(has, s.episodes[j])) {
+          log('pack ' + pack.id + ': story ' + s.id + ' cut at ' + s.episodes[j]);
+          s.episodes = s.episodes.slice(0, j);
+          break;
+        }
+      }
+      if (s.episodes.length) keep.push(s);
+      else log('pack ' + pack.id + ': story ' + s.id + ' dropped: no episodes');
+    }
+    pack.stories = keep;
+  }
+
+  /* {story: story id, index: 0-based episode index} or null. */
+  D.storyOf = function (packId, caseId) {
+    var pack = own(D.packs, packId) ? D.packs[packId] : null, i, j;
+    if (!pack) return null;
+    for (i = 0; i < pack.stories.length; i++) {
+      j = indexOf(pack.stories[i].episodes, caseId);
+      if (j >= 0) return { story: pack.stories[i].id, index: j };
+    }
+    return null;
+  };
+
+  /* Language codes where the story has a title and its first episode is playable. */
+  D.storyLangs = function (packId, storyId) {
+    var pack = own(D.packs, packId) ? D.packs[packId] : null, out = [], s = null, i, t, av;
+    if (!pack) return out;
+    for (i = 0; i < pack.stories.length; i++) if (pack.stories[i].id === storyId) s = pack.stories[i];
+    if (!s) return out;
+    av = D.available(packId, s.episodes[0]);
+    for (i = 0; i < av.length; i++) {
+      t = D.text(packId, av[i]);
+      if (t && own(t.stories, storyId)) out.push(av[i]);
+    }
+    return out;
   };
 
   D.getCase = function (packId, caseId) {
@@ -170,7 +253,23 @@
         if (!isObj(json.cases[k])) { log(tag + ' dropped: not an object'); continue; }
         cases[k] = cleanCaseText(tag, json.cases[k]);
       }
-      D.texts[json.pack][json.lang] = { name: typeof json.name === 'string' ? json.name : json.pack, cases: cases };
+      var stories = {}, s, v;
+      tag = 'pack text ' + json.pack + '/' + json.lang + ': stories';
+      if (own(json, 'stories') && !isObj(json.stories)) log(tag + ' dropped: not an object');
+      else if (own(json, 'stories')) {
+        for (k in json.stories) {
+          if (!own(json.stories, k)) continue;
+          v = json.stories[k];
+          s = null;
+          if (!isObj(v) || typeof v.title !== 'string' || !v.title) s = 'needs a title';
+          else if (v.title.length > MAX_TITLE) s = 'title longer than ' + MAX_TITLE;
+          else if (own(v, 'blurb') && typeof v.blurb !== 'string') s = 'blurb not a string';
+          else if (own(v, 'blurb') && v.blurb.length > MAX_LINE) s = 'blurb longer than ' + MAX_LINE;
+          if (s) { log(tag + '.' + k + ' dropped: ' + s); continue; }
+          stories[k] = { title: v.title, blurb: typeof v.blurb === 'string' ? v.blurb : null };
+        }
+      }
+      D.texts[json.pack][json.lang] = { name: typeof json.name === 'string' ? json.name : json.pack, cases: cases, stories: stories };
       return true;
     } catch (e) {
       log('pack text rejected: ' + e);
@@ -344,6 +443,7 @@
           else keep.push(pack.cases[q]);
         }
         pack.cases = keep;
+        cutStories(pack);
       }
     } catch (e) {
       log('finalize failed: ' + e);
@@ -382,6 +482,12 @@
     var langs = isArray(index.langs) ? index.langs : [];
     var art = isArray(index.art) ? index.art : [];
     var packs = isArray(index.packs) ? index.packs : [];
+    var ev = index.events;
+    if (own(index, 'events')) {
+      if (isObj(ev) && typeof ev.status === 'string' && own(EVENT_STATUS, ev.status) &&
+          isInt(ev.fresh) && ev.fresh >= 0 && ev.fresh <= MAX_FRESH) D.events = { status: ev.status, fresh: ev.fresh };
+      else log('index: bad events status, using none');
+    }
     for (i = 0; i < langs.length; i++) if (typeof langs[i] === 'string') steps.push({ src: langs[i], group: -1 });
     for (i = 0; i < art.length; i++) if (typeof art[i] === 'string') steps.push({ src: art[i], group: -1 });
     for (i = 0; i < packs.length; i++) {
@@ -390,7 +496,12 @@
       var hasPack = false;
       for (j = 0; j < p.files.length; j++) if (p.files[j] === 'pack.js') hasPack = true;
       if (!hasPack) { log('pack dir ' + p.dir + ' has no pack.js, skipped'); continue; }
-      steps.push({ src: p.dir + 'pack.js', group: i, first: true, dir: p.dir });
+      var kind = 'builtin';
+      if (own(p, 'kind')) {
+        if (typeof p.kind === 'string' && own(KINDS, p.kind)) kind = p.kind;
+        else { kind = 'usb'; log('pack dir ' + p.dir + ': unknown kind ' + p.kind + ', using usb'); }
+      }
+      steps.push({ src: p.dir + 'pack.js', group: i, first: true, dir: p.dir, kind: kind });
       for (j = 0; j < p.files.length; j++) if (p.files[j] !== 'pack.js') steps.push({ src: p.dir + p.files[j], group: i });
     }
     var groupOk = {}, pos = 0;
@@ -405,7 +516,10 @@
       loadScript(st.src, function () {
         if (st.first) {
           groupOk[st.group] = D.packOrder.length > before;
-          if (groupOk[st.group]) D.packs[D.packOrder[D.packOrder.length - 1]].dir = st.dir;
+          if (groupOk[st.group]) {
+            D.packs[D.packOrder[D.packOrder.length - 1]].dir = st.dir;
+            D.packs[D.packOrder[D.packOrder.length - 1]].kind = st.kind;
+          }
         }
         setTimeout(next, 0);
       });

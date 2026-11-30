@@ -157,9 +157,16 @@ for d in "$TARGET"/packs/*/ "$TARGET"/packs-ext/kpm-*/ "$TARGET"/packs-ext/usb-*
         valid_file "$n" || continue
         files="$files, \"$n\""
     done
-    packs="$packs${packs:+, }{\"dir\": \"$rel\", \"files\": [$files]}"
+    case "$rel" in
+        packs-ext/kpm-*) kind=kpm ;;
+        packs-ext/usb-*) kind=usb ;;
+        *) kind=builtin ;;
+    esac
+    packs="$packs${packs:+, }{\"dir\": \"$rel\", \"files\": [$files], \"kind\": \"$kind\"}"
 done
-printf 'window.ACEDET_INDEX = {"langs": [%s], "art": ["art/art.js"], "packs": [%s]};\n' "$langs" "$packs" > "$TARGET/generated/index.js" || exit 1
+ev_status=none
+ev_fresh=0
+printf 'window.ACEDET_INDEX = {"langs": [%s], "art": ["art/art.js"], "packs": [%s], "events": {"status": "%s", "fresh": %s}};\n' "$langs" "$packs" "$ev_status" "$ev_fresh" > "$TARGET/generated/index.js" || exit 1
 echo "Ace Detective: index written"
 
 if [ "$ACEDET_NO_LAUNCH" = "1" ]; then
