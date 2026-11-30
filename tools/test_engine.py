@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Engine unit tests: loads tools/harness.html (engine + registry) in headless
 Chrome over CDP, loads the UI languages, the shared art manifest, the
-fixture pack tools/fixtures/mini/ and the core pack (case 1 smoke checks),
-then evaluates engine calls directly.
+fixture packs tools/fixtures/mini/ and story2/, the core pack (case 1 smoke
+checks) and the story pack (episode 1 smoke checks), then evaluates engine calls directly.
 
 Usage: test_engine.py [--scratch DIR]
 Prints one 'PASS <name>' or 'FAIL <name>: <detail>' line per check and exits 1
@@ -26,6 +26,7 @@ INDEX = {
     "art": ["../package/app/art/art.js"],
     "packs": [{"dir": "fixtures/mini/", "files": ["pack.js", "art.js", "text.en.js", "text.it.js"]},
               {"dir": "../package/app/packs/core/", "files": ["pack.js", "text.en.js", "text.it.js"]},
+              {"dir": "../package/app/packs/story/", "files": ["pack.js", "text.en.js", "text.it.js"]},
               {"dir": "fixtures/story2/", "files": ["pack.js", "text.en.js", "text.it.js"], "kind": "usb"}],
 }
 
@@ -522,6 +523,21 @@ CHECKS = [
         if (v.people.length !== 1 || v.people[0].idle !== 'idle_visit_student') return 'people ' + JSON.stringify(v.people);
         return true;"""),
     ("c1: ACEDET.messages empty", r"""
+        return ACEDET.messages.length ? JSON.stringify(ACEDET.messages) : true;"""),
+    # Smoke checks on story episode 1 (package/app/packs/story/).
+    ("ep1: validateCase null after finalize", r"""
+        var c = ACEDET.getCase('story', 'ep1');
+        if (!c) return 'story/ep1 not registered';
+        var err = ACEDET.engine.validateCase(c, ACEDET.artLookup('story'));
+        return err === null ? true : err;"""),
+    ("ep1: available in en and it", r"""
+        var langs = ACEDET.available('story', 'ep1').slice().sort();
+        if (!T.eq(langs, ['en', 'it'])) return JSON.stringify(langs) + ' missing it: ' + JSON.stringify(ACEDET.missingText('story', 'it', ACEDET.getCase('story', 'ep1')));
+        return true;"""),
+    ("ep1: storyOf is opera/0", r"""
+        var s = ACEDET.storyOf('story', 'ep1');
+        return T.eq(s, {story: 'opera', index: 0}) ? true : JSON.stringify(s);"""),
+    ("ep1: ACEDET.messages empty", r"""
         return ACEDET.messages.length ? JSON.stringify(ACEDET.messages) : true;"""),
 ]
 

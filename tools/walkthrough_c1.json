@@ -3,7 +3,7 @@
   "case:core:c1", "check:b:pro_1", "shot:dialogue", "next*",
   "shot:investigation",
   "open:examine", "shot:examine", "open:examine",
-  "open:talk", "shot:talk", "talk:student:argument", "next*", "check:d.topic:student:argument:leaving",
+  "open:talk", "shot:talk-library", "talk:student:argument", "next*", "check:d.topic:student:argument:leaving",
   "talk:student:scarf", "next*",
   "talk:student:leaving", "next*",
   "examine:glass", "next*",

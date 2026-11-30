@@ -52,7 +52,9 @@ REQUIRED_MEMBERS = ["manifest.json", "install.sh", "launch.sh", "uninstall.sh", 
                     "app/js/ui.js", "app/lang/it.js", "app/lang/en.js", "app/art/art.js",
                     "app/art/st_ace@4.png", "app/art/bg_visit@6.png", "app/art/p_ace_normal@10.png",
                     "app/packs/core/pack.js",
-                    "app/packs/core/text.it.js", "app/packs/core/text.en.js"]
+                    "app/packs/core/text.it.js", "app/packs/core/text.en.js",
+                    "app/packs/story/pack.js",
+                    "app/packs/story/text.it.js", "app/packs/story/text.en.js"]
 FORBIDDEN_PREFIXES = ["tools/", "content/", "docs/"]
 PACK_PREFIX = "ACEDET.addPack("
 TEXT_PREFIX = "ACEDET.addPackText("
@@ -240,11 +242,12 @@ def cmd_base(args):
         print("es5check failed")
         return 1
     if os.path.isfile(VERIFY_PACK):
-        r = subprocess.call([sys.executable, "-B", VERIFY_PACK, os.path.join(APP, "packs", "core"),
-                             "--langs", "it,en"])
-        if r != 0:
-            print("verify_pack failed")
-            return 1
+        for pack in ("core", "story"):
+            r = subprocess.call([sys.executable, "-B", VERIFY_PACK, os.path.join(APP, "packs", pack),
+                                 "--langs", "it,en"])
+            if r != 0:
+                print("verify_pack failed on packs/%s" % pack)
+                return 1
     else:
         print("note: %s not found, pack verification skipped" % VERIFY_PACK)
     n = 0

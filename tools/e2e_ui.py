@@ -6,7 +6,9 @@ Usage: e2e_ui.py [--docs] [--shots DIR] [--scratch DIR]
 Plays the walkthroughs (tools/walkthrough_<name>.json) through the real UI.
 Taps go through the language-neutral DOM contract (screen ids, data-act,
 data-id). Each run plays its walks, each walk with a fresh localStorage:
-  600x800 dpr 1, Italian and English: case 1 (walkthrough_c1) with checks (a)-(q), (u), (v)
+  600x800 dpr 1, Italian and English: case 1 (walkthrough_c1) with checks (a)-(q), (u), (v),
+      then story episode 1 (walkthrough_ep1) from the Story menu with (b), (c), (h)-(l),
+      (n), (o)-(q), (w)
   1236x1648 dpr 1, English: title, investigation, court record, CE; checks (m), (q)
   1072x1448 dpr 1, English: title, investigation, CE; checks (m), (q)
   300x400 dpr 2, English: investigation; checks (m), (q)
@@ -36,11 +38,16 @@ Checks:
   (k) wrong presentations to 0, GUILTY still, Game over (k.over); Retry gives 5
       at statement 1 of the CE (k.retry:<ce>)
   (l) the NOT GUILTY still, the end screen, and "solved" in the menu (l:<menu>)
+  (n) at a location with two people the focused one owns the portrait and Talk
+      lists only their topics (n.talk:<who>); Present runs their script
+      (n.present:<who>:<ev>)
   (r) story mode: a later episode is locked before the previous one is solved
       (r.locked:<case>), unlocked after (r.unlocked:<case>), and the carried
       evidence is in its record at its first investigation screen (r.record:<ev>)
   (u) the language screen switches the title text to the other language and back
   (v) a corrupt save shows savedLost once, then the prologue
+  (w) after the case is solved its row in the menu shows Continue / New game;
+      the first New game tap only arms it, the second starts the case (w:<menu>)
   (m) on every screen: no overflow, no undefined/NaN/{x}, no ACEDET.messages,
       no JS errors, only file: resources, and every visible img is crisp
       (naturalWidth == round(rendered width * dpr))
@@ -105,28 +112,31 @@ CHECKS = [
     ("k", "game over at credibility 0; Retry gives 5 at statement 1"),
     ("l", "NOT GUILTY still, end screen, 'solved' in the menu"),
     ("m", "check G and crisp images on every screen"),
+    ("n", "with two people, the focused one owns the portrait, Talk and Present"),
     ("o", "hotspots are invisible in examine mode at every location"),
     ("p", "the investigation box shows the idle line or fallback, examineHint in examine mode"),
     ("q", "scene height and a box holding a plate and 3 lines"),
     ("r", "an episode is locked until the previous one is solved; carried evidence in its record"),
     ("u", "the language screen switches the title text and back"),
     ("v", "a corrupt save shows savedLost once, then the prologue"),
+    ("w", "a solved case's row: Continue / New game, New game armed, then it starts"),
 ]
 PARTS = {"d": {"topic", "present"}, "f": {"no", "yes"}, "i": {"soft", "reveal"}, "k": {"over", "retry"},
-         "l": {"still", "end", ""}, "r": {"locked", "unlocked", "record"}}
+         "l": {"still", "end", ""}, "n": {"talk", "present"}, "r": {"locked", "unlocked", "record"}}
 
 # Walks: walkthrough file, the pack and case loaded first, the page (None: the
 # repo's package/app; else a launch_target() name) and the automatic checks
 # run on every settled screen of a full run.
 WALK_C1 = {"name": "c1", "file": "walkthrough_c1.json", "pack": "core", "case": "c1", "url": None, "auto": "opq"}
+WALK_EP1 = {"name": "ep1", "file": "walkthrough_ep1.json", "pack": "story", "case": "ep1", "url": None, "auto": "opq"}
 WALK_STORY2 = {"name": "story2", "file": "walkthrough_story2.json", "pack": "story2", "case": "a",
                "url": "story2", "auto": "p"}
 # launch_target() inputs per target name: USB pack folders and extra environment.
 TARGETS = {"story2": {"usb": [os.path.join(TOOLS, "fixtures", "story2")], "env": {}}}
 
 RUNS = [
-    {"w": 600, "h": 800, "dpr": 1, "lang": "it", "full": True, "scene_h": 600, "walks": [WALK_C1]},
-    {"w": 600, "h": 800, "dpr": 1, "lang": "en", "full": True, "scene_h": 600, "walks": [WALK_C1]},
+    {"w": 600, "h": 800, "dpr": 1, "lang": "it", "full": True, "scene_h": 600, "walks": [WALK_C1, WALK_EP1]},
+    {"w": 600, "h": 800, "dpr": 1, "lang": "en", "full": True, "scene_h": 600, "walks": [WALK_C1, WALK_EP1]},
     {"w": 1236, "h": 1648, "dpr": 1, "lang": "en", "full": False, "scene_h": 1000,
      "shots": ["title", "investigation", "record", "ce"], "walks": [WALK_C1]},
     {"w": 1072, "h": 1448, "dpr": 1, "lang": "en", "full": False, "scene_h": 1000,
@@ -491,6 +501,21 @@ class Run:
                 return p
         raise Fail("%s is not here" % who)
 
+    def cond_ok(self, cond, st):
+        """The engine's condition test for a saved state (topic visibility)."""
+        if cond is None:
+            return True
+        k, v = next(iter(cond.items()))
+        if k == "has":
+            return v in st["ev"]
+        if k == "flag":
+            return st["flags"].get(v) is True
+        if k == "not":
+            return not self.cond_ok(v, st)
+        if k == "all":
+            return all(self.cond_ok(x, st) for x in v)
+        return any(self.cond_ok(x, st) for x in v)
+
     def statement(self, ce, sid):
         for st in self.case["ces"][ce]["statements"]:
             if st["id"] == sid:
@@ -816,6 +841,41 @@ class Run:
             else:
                 check("locked" not in cls and act == "case", "episode %s still locked: %r" % (cid, cls))
                 check(st == S["statusNew"], "episode %s status %r" % (cid, st))
+        elif name == "n.talk":
+            who = args[0]
+            self.is_screen("investigate")
+            check(self.exists("#inv-chips .chip.sel[data-who=%s]" % who), "chip %s is not the selected one" % who)
+            src = self.attr("#scene img.por", "src") or ""
+            check(("p_%s_" % who) in src, "portrait %r with %s focused" % (src, who))
+            st = self.state()
+            want = sorted(t["id"] for t in self.person(who)["topics"] if self.cond_ok(t.get("if"), st))
+            self.click("[data-act=talk]")
+            rows = []
+            for _ in range(20):
+                rows += self.ev("(function(){var a=document.querySelectorAll('[data-act=topic]'),o=[],i;for(i=0;i<a.length;i++)o.push([a[i].getAttribute('data-who'),a[i].getAttribute('data-id')]);return o;})()")
+                if not self.exists("[data-act=pnext]") or self.is_off("[data-act=pnext]"):
+                    break
+                self.click("[data-act=pnext]")
+            others = [r for r in rows if r[0] != who]
+            check(not others, "Talk with %s focused lists other people's topics %r" % (who, others))
+            check(sorted(r[1] for r in rows) == want, "Talk topics %r, expected %r" % (sorted(r[1] for r in rows), want))
+            self.click("[data-act=back]")
+        elif name == "n.present":
+            check(self.last_present == tuple(args), "presenting %r did not run (last %r)" % (args, self.last_present))
+        elif name == "w":
+            m = args[0] if args else "cases"
+            self.menu(m)
+            self.find_row(self.row())
+            check(self.text("#case-status-%s-%s" % (self.pack, self.cid)) == S["statusSolved"], "the case is not solved")
+            self.click(self.row())
+            check(self.exists("[data-act=cont]") and self.exists("#btn-newgame"), "no Continue / New game on the solved row")
+            check(self.text("#btn-newgame") == S["newGame"], "New game button %r" % self.text("#btn-newgame"))
+            self.click("#btn-newgame")
+            check(self.screen() == m, "the first New game tap left the %s menu (screen %s)" % (m, self.screen()))
+            check(self.text("#btn-newgame") == S["restartConfirm"], "armed button %r" % self.text("#btn-newgame"))
+            self.click("#btn-newgame")
+            self.expect_first(self.case["start"])
+            check(self.state()["ev"] == [], "the new game kept evidence %r" % self.state()["ev"])
         elif name == "r.record":
             ev = args[0]
             self.is_screen("investigate")
