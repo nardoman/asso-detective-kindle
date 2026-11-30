@@ -193,9 +193,11 @@
       if (!own(c.locations, k)) continue;
       add('locations.' + k);
       L = c.locations[k];
+      if (own(L, 'idle')) add('lines.' + L.idle);
       for (i = 0; i < (isArray(L.people) ? L.people.length : 0); i++) {
         p = L.people[i];
         add('chars.' + p.who);
+        if (own(p, 'idle')) add('lines.' + p.idle);
         for (j = 0; j < (isArray(p.topics) ? p.topics.length : 0); j++) add('topics.' + k + '.' + p.topics[j].id);
       }
     }

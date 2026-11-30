@@ -418,7 +418,15 @@ ACEDET.addPackText({
     "ce4_s1": "Sono rimasto nella mia guardiola tutta la notte, parola di custode.",
     "ce4_s2": "Col blackout non potevo nemmeno farmi il caffè.",
     "ce4_s3": "Chi l'ha colpito con quel gufo di bronzo è un mostro!",
-    "ce4_s4": "Io mi occupo solo di chiavi e serrature."
+    "ce4_s4": "Io mi occupo solo di chiavi e serrature.",
+    "idle_visit": "Parlatorio: un vetro, due sedie e un telefono che sa di caff? vecchio. L'arredamento pi? allegro del carcere.",
+    "idle_visit_student": "(Timo arrotola la sciarpa intorno al dito. Poi intorno al braccio. Poi intorno a s?.)",
+    "idle_manuscripts": "Il nastro della polizia, i buchi negli scaffali e un silenzio da biblioteca. Ovviamente.",
+    "idle_booth": "La guardiola del custode. Profuma di caff? da thermos e di turni di notte.",
+    "idle_booth_custodian": "(Nino lucida la torcia con la manica. Mi guarda. La lucida pi? forte.)",
+    "idle_entrance": "La porta gira, la telecamera osserva, i cartelli zittiscono. Qui tutti hanno un lavoro tranne me.",
+    "idle_office": "L'ufficio della direttrice. Perfino la pianta sembra parlare sottovoce.",
+    "idle_office_director": "Shhh. (Mi fissa come se respirassi troppo forte.)"
    }
   }
  }

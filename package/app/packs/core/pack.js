@@ -3,7 +3,7 @@ ACEDET.addPack({
  "id": "core",
  "version": [
   1,
-  0,
+  1,
   0
  ],
  "cases": [
@@ -96,10 +96,12 @@ ACEDET.addPack({
    "locations": {
     "visit": {
      "bg": "bg_visit",
+     "idle": "idle_visit",
      "people": [
       {
        "who": "student",
        "x": "normal",
+       "idle": "idle_visit_student",
        "topics": [
         {
          "id": "argument",
@@ -147,6 +149,7 @@ ACEDET.addPack({
     },
     "manuscripts": {
      "bg": "bg_manuscripts",
+     "idle": "idle_manuscripts",
      "enter": "e_manuscripts",
      "hotspots": [
       {
@@ -183,11 +186,13 @@ ACEDET.addPack({
     },
     "booth": {
      "bg": "bg_booth",
+     "idle": "idle_booth",
      "enter": "e_booth",
      "people": [
       {
        "who": "custodian",
        "x": "smug",
+       "idle": "idle_booth_custodian",
        "topics": [
         {
          "id": "that_night",
@@ -242,6 +247,7 @@ ACEDET.addPack({
     },
     "entrance": {
      "bg": "bg_entrance",
+     "idle": "idle_entrance",
      "enter": "e_entrance",
      "hotspots": [
       {
@@ -268,11 +274,13 @@ ACEDET.addPack({
     },
     "office": {
      "bg": "bg_office",
+     "idle": "idle_office",
      "enter": "e_office",
      "people": [
       {
        "who": "director",
        "x": "normal",
+       "idle": "idle_office_director",
        "topics": [
         {
          "id": "curator",

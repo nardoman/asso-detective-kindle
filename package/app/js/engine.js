@@ -181,6 +181,7 @@
       err = artErr(L.bg);
       if (err) return 'location ' + k + ': ' + err;
       if (own(L, 'enter') && !isScript(L.enter)) return 'location ' + k + ': unknown enter script ' + L.enter;
+      if (own(L, 'idle') && !isKey(L.idle)) return 'location ' + k + ': bad idle';
       if (own(L, 'people')) {
         if (!isArray(L.people)) return 'location ' + k + ': bad people';
         ids = {};
@@ -190,6 +191,7 @@
           ids[p.who] = true;
           if (!hasExpr(c, p.who, p.x)) return 'location ' + k + ': person ' + p.who + ': bad expression ' + p.x;
           if (!isScript(p.presentDefault)) return 'location ' + k + ': person ' + p.who + ': unknown presentDefault ' + p.presentDefault;
+          if (own(p, 'idle') && !isKey(p.idle)) return 'location ' + k + ': person ' + p.who + ': bad idle';
           if (own(p, 'present')) {
             if (!isObj(p.present)) return 'location ' + k + ': person ' + p.who + ': bad present';
             for (j in p.present) {
@@ -746,9 +748,10 @@
             for (j = 0; j < (isArray(p.topics) ? p.topics.length : 0); j++) {
               if (topicVisible(p.topics[j], st)) t.push({ id: p.topics[j].id, seen: own(st.seen, 't:' + st.loc + '.' + p.topics[j].id) });
             }
-            people.push({ who: p.who, x: p.x, topics: t });
+            people.push({ who: p.who, x: p.x, topics: t, idle: own(p, 'idle') ? p.idle : null });
           }
           v.people = people;
+          v.idle = own(L, 'idle') ? L.idle : null;
           v.hotspots = [];
           for (i = 0; i < (isArray(L.hotspots) ? L.hotspots.length : 0); i++) {
             h = L.hotspots[i];

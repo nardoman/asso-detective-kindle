@@ -17,7 +17,8 @@ the start script; the exit uses only obtainable evidence; every art id exists
 at every scale with the right size and only 16-grey pixels.
 
 Prints 'blocks: <lang>=<n> ...' (a block is one reachable say step with a text
-key, plus every CE statement) and exits 1 with the problem list on failure.
+key, every CE statement and every idle line of a reachable location) and exits 1
+with the problem list on failure.
 """
 import argparse
 import os
@@ -311,6 +312,8 @@ class CaseCheck:
             self.art_id(L.get("bg"), w)
             if "enter" in L:
                 self.script_ref(L["enter"], w + " enter")
+            if "idle" in L and not is_key(L["idle"]):
+                self.err(w + ": bad idle %r" % (L["idle"],))
             people = L.get("people", [])
             if not isinstance(people, list):
                 self.err(w + ": bad people")
@@ -326,6 +329,8 @@ class CaseCheck:
                 if not self.has_expr(who, p.get("x")):
                     self.err("%s: bad expression %r" % (pw, p.get("x")))
                 self.script_ref(p.get("presentDefault"), pw + " presentDefault")
+                if "idle" in p and not is_key(p["idle"]):
+                    self.err("%s: bad idle %r" % (pw, p["idle"]))
                 for ev, sid in (p.get("present") or {}).items():
                     if ev not in c["evidence"]:
                         self.err("%s: unknown evidence %s" % (pw, ev))
@@ -666,8 +671,12 @@ def needed_keys(c):
         need.append(("evidence", k))
     for k, L in c["locations"].items():
         need.append(("locations", k))
+        if "idle" in L:
+            need.append(("lines", L["idle"]))
         for p in L.get("people") or []:
             need.append(("chars", p["who"]))
+            if "idle" in p:
+                need.append(("lines", p["idle"]))
             for t in p.get("topics") or []:
                 need.append(("topics", "%s.%s" % (k, t["id"])))
     for ce in c["ces"].values():
@@ -830,6 +839,11 @@ def count_blocks(c, seen, lines):
     for cid in seen["c"]:
         for st in c["ces"][cid]["statements"]:
             if st.get("t") in lines:
+                n += 1
+    for k in seen["l"]:
+        L = c["locations"].get(k) or {}
+        for key in [L.get("idle")] + [p.get("idle") for p in L.get("people") or [] if isinstance(p, dict)]:
+            if key in lines:
                 n += 1
     return n
 

@@ -418,7 +418,15 @@ ACEDET.addPackText({
     "ce4_s1": "I stayed in my booth all night, custodian's honour.",
     "ce4_s2": "With the blackout I couldn't even make coffee.",
     "ce4_s3": "Whoever hit him with that bronze owl is a monster!",
-    "ce4_s4": "I only deal with keys and locks."
+    "ce4_s4": "I only deal with keys and locks.",
+    "idle_visit": "Visiting room: a glass wall, two chairs and a phone that smells of old coffee. The jolliest decor in the whole jail.",
+    "idle_visit_student": "(Rufus winds his scarf around a finger. Then an arm. Then himself.)",
+    "idle_manuscripts": "Police tape, gaps on the shelves, and a library-grade silence. Obviously.",
+    "idle_booth": "The custodian's booth. It smells of thermos coffee and night shifts.",
+    "idle_booth_custodian": "(Al polishes his torch with his sleeve. He looks at me. He polishes harder.)",
+    "idle_entrance": "The door revolves, the camera watches, the posters shush. Everyone here has a job except me.",
+    "idle_office": "The director's office. Even the plant seems to whisper.",
+    "idle_office_director": "Shhh. (She glares at me as if I'm breathing too loudly.)"
    }
   }
  }

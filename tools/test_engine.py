@@ -105,7 +105,8 @@ CHECKS = [
     ("investigation view", r"""
         var v = T.start();
         if (v.kind !== 'investigate' || v.loc !== 'hall' || v.bg !== 'bg_hall') return JSON.stringify(v);
-        if (!T.eq(v.people, [{who: 'guard', x: 'normal', topics: [{id: 'night', seen: false}, {id: 'loop', seen: false}]}])) return 'people ' + JSON.stringify(v.people);
+        if (!T.eq(v.people, [{who: 'guard', x: 'normal', topics: [{id: 'night', seen: false}, {id: 'loop', seen: false}], idle: null}])) return 'people ' + JSON.stringify(v.people);
+        if (v.idle !== null) return 'idle ' + JSON.stringify(v.idle);
         if (!T.eq(v.hotspots, [{id: 'box', seen: false, spot: 'box'}, {id: 'desk', seen: false, spot: 'desk'}, {id: 'wall', seen: false, rect: [0, 0, 20, 20]}])) return 'hotspots ' + JSON.stringify(v.hotspots);
         if (!T.eq(v.moves, ['hall', 'yard']) || v.exitAvailable !== false || v.exitLabel !== null) return JSON.stringify(v);
         if (!T.S.seen['e:hall']) return 'enter script not recorded';
@@ -330,6 +331,20 @@ CHECKS = [
         var c = ACEDET.getCase('core', 'c1'), E = ACEDET.engine;
         var s = E.newGame('core', c, ACEDET.packs.core.version), v = s && E.view(c, s);
         if (!v || v.kind !== 'say' || v.t !== 'pro_1' || v.who !== null) return JSON.stringify(v);
+        return true;"""),
+    ("idle in the view", r"""
+        var c = ACEDET.getCase('core', 'c1'), E = ACEDET.engine, n = 0, r;
+        var s = E.newGame('core', c, ACEDET.packs.core.version);
+        while (s.mode !== 'investigate') {
+          if (++n > 200) return 'prologue did not reach the investigation (mode ' + s.mode + ')';
+          r = E.act(c, s, {a: 'next'});
+          if (!r.ok) return 'next rejected in mode ' + s.mode + ': ' + r.error;
+          s = r.state;
+        }
+        var v = E.view(c, s);
+        if (v.loc !== 'visit') return 'investigation starts at ' + v.loc;
+        if (v.idle !== 'idle_visit') return 'v.idle ' + JSON.stringify(v.idle);
+        if (v.people.length !== 1 || v.people[0].idle !== 'idle_visit_student') return 'people ' + JSON.stringify(v.people);
         return true;"""),
     ("c1: ACEDET.messages empty", r"""
         return ACEDET.messages.length ? JSON.stringify(ACEDET.messages) : true;"""),
