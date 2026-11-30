@@ -6,7 +6,12 @@ Usage:
   build.py builder                    assemble builder/acedetective-builder.html from
                                       tools/builder/builder.html, engine.js, registry.js and the
                                       catalogue (tools/builder/catalog.json + every shared @2 PNG)
-  build.py base [--report DIR]        index + checks (also: the committed builder is up to date),
+  build.py events                     for every events/src/<id>/ (id ev-<name>, equal to the pack.js
+                                      id, passing verify_pack.py): write events/<id>-<version>.tar
+                                      (deterministic ustar), delete its older tars, and write
+                                      events/index.txt (the list launch.sh downloads)
+  build.py base [--report DIR]        index + checks (also: the committed builder is up to date,
+                                      events/index.txt matches its archives, events pass verify_pack),
                                       then pack package/ into
                                       dist/acedetective_<v>_kindleany.kpkg, write the manual-install
                                       zip dist/acedetective_<v>_manuale.zip, copy the KPM setup
@@ -30,6 +35,8 @@ import argparse
 import base64
 import builtins
 import glob
+import hashlib
+import io
 import json
 import os
 import runpy
@@ -61,7 +68,7 @@ REQUIRED_MEMBERS = ["manifest.json", "install.sh", "launch.sh", "uninstall.sh", 
                     "app/packs/core/text.it.js", "app/packs/core/text.en.js",
                     "app/packs/story/pack.js",
                     "app/packs/story/text.it.js", "app/packs/story/text.en.js"]
-FORBIDDEN_PREFIXES = ["tools/", "content/", "docs/"]
+FORBIDDEN_PREFIXES = ["tools/", "content/", "docs/", "builder/", "events/"]
 PACK_PREFIX = "ACEDET.addPack("
 TEXT_PREFIX = "ACEDET.addPackText("
 ART_PREFIX = "ACEDET.addArt("
@@ -75,6 +82,17 @@ BUILDER_PLACEHOLDERS = ("/*@@ENGINE@@*/", "/*@@REGISTRY@@*/", "/*@@CATALOG@@*/")
 EXT_REF_RX = re.compile(r"""\b(?:src|href)\s*=\s*["']([^"'<>\s+]+)["']""")
 CSS_URL_RX = re.compile(r"""url\(\s*["']?([^"')\s]+)""")
 LOCAL_REF = ("data:", "blob:", "#")
+
+EVENTS = os.path.join(ROOT, "events")
+EVENTS_SRC = os.path.join(EVENTS, "src")
+EVENTS_INDEX = os.path.join(EVENTS, "index.txt")
+EVENTS_HEADER = "acedet-events 1"
+EVENT_ID_RX = re.compile(r"^ev-[a-z0-9_-]+$")
+EVENT_LINE_RX = re.compile(r"^([A-Za-z0-9_-]+) ([0-9]+\.[0-9]+\.[0-9]+) ([0-9a-f]{64}) ([A-Za-z0-9._-]+\.tar)$")
+EVENT_TEXT_RX = re.compile(r"^text\.[a-z]{2,3}\.js$")
+EVENT_MAX_LINES = 20     # launch.sh uses at most 20 event lines
+EVENT_MAX_BYTES = 5 * 1024 * 1024
+EVENT_MAX_ENTRIES = 400
 
 DIR_RX = re.compile(r"^[A-Za-z0-9_-]+$")
 FILE_RX = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -180,6 +198,155 @@ def cmd_builder(_args):
             f.write(data)
     print("OK %s (%d bytes%s)" % (BUILDER_OUT, len(data), ", unchanged" if same else ""))
     return 0
+
+
+def event_files(src_dir):
+    """The files of an event source folder that go into its archive, as sorted
+    relative names: pack.js, art.js, text.<lang>.js and art/<name>@<scale>.png
+    (the entry shapes launch.sh accepts). Other files are not published."""
+    names = []
+    for nm in sorted(os.listdir(src_dir)):
+        full = os.path.join(src_dir, nm)
+        if os.path.isfile(full) and (nm in ("pack.js", "art.js") or EVENT_TEXT_RX.match(nm)):
+            names.append(nm)
+    art_dir = os.path.join(src_dir, "art")
+    if os.path.isdir(art_dir):
+        for nm in sorted(os.listdir(art_dir)):
+            if nm.endswith(".png") and ART_FILE_RX.match(nm) and os.path.isfile(os.path.join(art_dir, nm)):
+                names.append("art/" + nm)
+    return sorted(names)
+
+
+def make_event_tar(src_dir, event_id):
+    """The event archive as bytes: an uncompressed ustar archive of
+    event_files(src_dir) named <event_id>/<file>, files only, in sorted order,
+    mtime 0, uid/gid 0, empty user and group names, mode 0644, so the same
+    sources always give the same bytes (and the same sha256)."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tf:
+        for rel in event_files(src_dir):
+            with open(os.path.join(src_dir, *rel.split("/")), "rb") as f:
+                data = f.read()
+            info = tarfile.TarInfo("%s/%s" % (event_id, rel))
+            info.size = len(data)
+            info.mtime = 0
+            info.mode = 0o644
+            info.uid = info.gid = 0
+            info.uname = info.gname = ""
+            info.type = tarfile.REGTYPE
+            tf.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def write_if_changed(path, data):
+    """Writes bytes to path unless it already holds them; True when written."""
+    try:
+        with open(path, "rb") as f:
+            if f.read() == data:
+                return False
+    except OSError:
+        pass
+    with open(path, "wb") as f:
+        f.write(data)
+    return True
+
+
+def verify_event(src_dir):
+    """Runs verify_pack.py on an event source folder against package/app (exit code)."""
+    return subprocess.call([sys.executable, "-B", VERIFY_PACK, src_dir, "--app", APP, "--langs", "it,en"])
+
+
+def cmd_events(_args):
+    """Builds events/<id>-<version>.tar for every events/src/<id>/ and writes
+    events/index.txt. Fails when an id is not ev-<name>, differs from the
+    pack.js id, or the source fails verify_pack.py."""
+    if not os.path.isdir(EVENTS_SRC):
+        print("build.py events: no %s" % EVENTS_SRC)
+        return 1
+    lines = []
+    for eid in sorted(os.listdir(EVENTS_SRC)):
+        src = os.path.join(EVENTS_SRC, eid)
+        if not os.path.isdir(src):
+            continue
+        if not EVENT_ID_RX.match(eid):
+            print("build.py events: %s: the folder name must match %s" % (eid, EVENT_ID_RX.pattern))
+            return 1
+        try:
+            pack = read_wrapper(os.path.join(src, "pack.js"), PACK_PREFIX)
+        except (OSError, ValueError) as e:
+            print("build.py events: %s: %s" % (eid, e))
+            return 1
+        if pack.get("id") != eid:
+            print("build.py events: %s: pack.js id is %r" % (eid, pack.get("id")))
+            return 1
+        ver = pack.get("version")
+        if not (isinstance(ver, list) and len(ver) == 3 and all(isinstance(v, int) and v >= 0 for v in ver)):
+            print("build.py events: %s: bad version %r" % (eid, ver))
+            return 1
+        if verify_event(src) != 0:
+            print("build.py events: %s fails verify_pack.py, not published" % eid)
+            return 1
+        version = ".".join(str(v) for v in ver)
+        data = make_event_tar(src, eid)
+        n_entries = len(event_files(src))
+        if len(data) > EVENT_MAX_BYTES or n_entries > EVENT_MAX_ENTRIES:
+            print("build.py events: %s: %d bytes, %d entries (limits %d bytes, %d entries)"
+                  % (eid, len(data), n_entries, EVENT_MAX_BYTES, EVENT_MAX_ENTRIES))
+            return 1
+        name = "%s-%s.tar" % (eid, version)
+        path = os.path.join(EVENTS, name)
+        written = write_if_changed(path, data)
+        old_rx = re.compile(r"^%s-[0-9]+\.[0-9]+\.[0-9]+\.tar$" % re.escape(eid))
+        for nm in sorted(os.listdir(EVENTS)):
+            if nm != name and old_rx.match(nm):
+                os.remove(os.path.join(EVENTS, nm))
+                print("removed older %s" % nm)
+        digest = hashlib.sha256(data).hexdigest()
+        lines.append("%s %s %s %s" % (eid, version, digest, name))
+        print("OK %s (%d bytes, %d entries%s)" % (path, len(data), n_entries, "" if written else ", unchanged"))
+    if len(lines) > EVENT_MAX_LINES:
+        print("warning: %d events; launch.sh only reads the first %d" % (len(lines), EVENT_MAX_LINES))
+    text = EVENTS_HEADER + "\n# id version sha256 file\n" + "".join(l + "\n" for l in lines)
+    written = write_if_changed(EVENTS_INDEX, text.encode("utf-8"))
+    print("OK %s (%d event(s)%s)" % (EVENTS_INDEX, len(lines), "" if written else ", unchanged"))
+    return 0
+
+
+def check_events():
+    """build.py base: events/index.txt is well formed, every listed archive exists
+    with the listed sha256, and every events/src/<id>/ passes verify_pack.py.
+    Returns a problem list."""
+    problems = []
+    if not os.path.isdir(EVENTS_SRC):
+        return problems
+    for eid in sorted(os.listdir(EVENTS_SRC)):
+        src = os.path.join(EVENTS_SRC, eid)
+        if os.path.isdir(src) and verify_event(src) != 0:
+            problems.append("events/src/%s fails verify_pack.py" % eid)
+    try:
+        with open(EVENTS_INDEX, encoding="utf-8", newline="") as f:
+            rows = f.read().split("\n")
+    except OSError as e:
+        return problems + ["events: %s (run build.py events)" % e]
+    if rows[0] != EVENTS_HEADER:
+        problems.append("events/index.txt: first line is not %r" % EVENTS_HEADER)
+    for row in rows[1:]:
+        if not row or row.startswith("#"):
+            continue
+        m = EVENT_LINE_RX.match(row)
+        if not m:
+            problems.append("events/index.txt: bad line %r" % row)
+            continue
+        path = os.path.join(EVENTS, m.group(4))
+        try:
+            with open(path, "rb") as f:
+                digest = hashlib.sha256(f.read()).hexdigest()
+        except OSError:
+            problems.append("events/index.txt lists %s, which is missing (run build.py events)" % m.group(4))
+            continue
+        if digest != m.group(3):
+            problems.append("events/%s: sha256 differs from events/index.txt (run build.py events)" % m.group(4))
+    return problems
 
 
 def read_wrapper(path, prefix):
@@ -370,6 +537,11 @@ def cmd_base(args):
         print("%s is stale: run build.py builder" % BUILDER_OUT)
         return 1
     print("builder/acedetective-builder.html is up to date")
+    problems = check_events()
+    if problems:
+        print("\n".join(problems))
+        return 1
+    print("events: index.txt and its archives match, sources pass verify_pack")
     kpm_pack(PKG, DIST)
     with open(manifest_path, "rb") as f:
         after = f.read()
@@ -623,6 +795,7 @@ def main(argv):
     sub = ap.add_subparsers(dest="cmd")
     sub.add_parser("index", help="write package/app/generated/index.js")
     sub.add_parser("builder", help="assemble builder/acedetective-builder.html")
+    sub.add_parser("events", help="build events/<id>-<version>.tar and events/index.txt from events/src/")
     b = sub.add_parser("base", help="check and pack the Ace Detective package into dist/")
     b.add_argument("--report", default=None, help="folder for kpkg-listing.txt")
     p = sub.add_parser("pack", help="pack a case pack folder as a KPM package")
@@ -639,6 +812,8 @@ def main(argv):
         return cmd_index(args)
     if args.cmd == "builder":
         return cmd_builder(args)
+    if args.cmd == "events":
+        return cmd_events(args)
     if args.cmd == "base":
         return cmd_base(args)
     if args.cmd == "pack":

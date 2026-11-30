@@ -3,3 +3,5 @@
 *.kpkg binary
 *.zip binary
 builder/*.html text eol=lf
+*.tar binary
+events/index.txt text eol=lf

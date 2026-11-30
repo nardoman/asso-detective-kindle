@@ -1,0 +1,3 @@
+acedet-events 1
+# id version sha256 file
+ev-cake 1.0.0 5366f4b10c78e8aeb22d733f2956211eea60c941d01b4071a445c48b4dc76ff0 ev-cake-1.0.0.tar

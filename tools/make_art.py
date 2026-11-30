@@ -5,7 +5,8 @@ Usage: make_art.py [--style pixel|silhouette] [--preview | --before-after]
 
 Draws every background, portrait, evidence icon and still at base resolution
 (16 greys), saves each one as palette PNGs at scales 2-10 and writes the shared
-art manifest: package/app/art/<id>@<s>.png + art.js (every built-in image).
+art manifest: package/app/art/<id>@<s>.png + art.js (every built-in image), and
+the sample event's own art: events/src/ev-cake/art/<id>@<s>.png + events/src/ev-cake/art.js.
 It also writes the library cover (package/app/icon.png, docs/images/cover.png)
 and the '# Icon:' line of package/scriptlet/acedetective.sh, and the builder
 catalogue tools/builder/catalog.json (scales, the ready-made cast from
@@ -50,6 +51,9 @@ EXPR_SCALE = 6
 BEFORE_AFTER_REV = "0aec2ff"
 CATALOG = os.path.join(ROOT, "tools", "builder", "catalog.json")
 TEXT_PACKS = ("core", "story")   # packs whose text chars names must equal chars.CAST
+EVENT_ID = "ev-cake"             # the sample event: its pack art goes to events/src/ev-cake/art/
+EVENT_DIR = os.path.join(ROOT, "events", "src", EVENT_ID)
+EVENT_ART = os.path.join(EVENT_DIR, "art")
 
 EXPECTED_PORTRAITS = {
     "ace": ["normal", "confident", "sweat", "point"],
@@ -86,6 +90,17 @@ def build_all(style):
         out.append((name, "item", items.build(name, style)))
     for name in stills.STILLS:
         out.append((name, "still", stills.build(name, style)))
+    if style == "silhouette":
+        for _, kind, cv in out:
+            if kind == "bg":
+                cv.reduce([0, 8, 15])
+    return out
+
+
+def build_event(style):
+    """[(id, kind, canvas)] of the sample event's pack art."""
+    out = [(name, "bg", fn()) for name, fn in bgs.EVENT.items()]
+    out += [(name, "item", items.build(name, style)) for name in items.EVENT_ITEMS]
     if style == "silhouette":
         for _, kind, cv in out:
             if kind == "bg":
@@ -210,24 +225,32 @@ def write_manifest(path, obj):
     write_bytes(path, text.encode("utf-8"))
 
 
-def write_art(art):
+def write_art(art, out_dir=SHARED_DIR, pack=None):
+    """Writes every scale of art into out_dir, removes stale PNGs there and
+    writes out_dir/art.js (with "pack" when it is a pack's own art)."""
     problems = []
     keep = set()
     items_ = {}
     n = 0
+    os.makedirs(out_dir, exist_ok=True)
     for name, kind, cv in art:
-        paths = cv.save_scales(name, SHARED_DIR, SCALES)
+        paths = cv.save_scales(name, out_dir, SCALES)
         for s, p in zip(SCALES, paths):
             keep.add(os.path.basename(p))
             problems += check_png(p, cv.w, cv.h, s)
             n += 1
         items_[name] = manifest_item(cv)
-    for nm in sorted(os.listdir(SHARED_DIR)):
+    for nm in sorted(os.listdir(out_dir)):
         if nm.endswith(".png") and nm not in keep:
-            os.remove(os.path.join(SHARED_DIR, nm))
-            print("removed stale %s" % os.path.join(SHARED_DIR, nm))
-    write_manifest(os.path.join(SHARED_DIR, "art.js"),
-                   {"dir": "art/", "scales": SCALES, "items": items_})
+            os.remove(os.path.join(out_dir, nm))
+            print("removed stale %s" % os.path.join(out_dir, nm))
+    manifest = {"dir": "art/", "scales": SCALES, "items": items_}
+    if pack:
+        manifest["pack"] = pack
+        path = os.path.join(os.path.dirname(out_dir), "art.js")
+    else:
+        path = os.path.join(out_dir, "art.js")
+    write_manifest(path, manifest)
     return n, problems
 
 def write_cover(title):
@@ -411,12 +434,15 @@ def main(argv):
             return 1
         print("wrote " + path)
         return 0
-    problems = check_all(art)
+    event_art = build_event(args.style)
+    problems = check_all(art + event_art)
     if problems:
         print("make_art: %d problem(s)" % len(problems))
         print("\n".join(problems))
         return 1
     n, problems = write_art(art)
+    n_ev, ev_problems = write_art(event_art, EVENT_ART, EVENT_ID)
+    problems += ev_problems
     catalog = write_catalog(art)
     by_id = {a[0]: a for a in art}
     problems += write_cover(by_id["st_title"][2])
@@ -427,6 +453,8 @@ def main(argv):
         return 1
     print("make_art (%s): %d images x %d scales = %d files in %s"
           % (args.style, len(art), len(SCALES), n, SHARED_DIR))
+    print("make_art (%s): event %s: %d images x %d scales = %d files in %s"
+          % (args.style, EVENT_ID, len(event_art), len(SCALES), n_ev, EVENT_ART))
     print("wrote %s (%d characters)" % (catalog, len(chars.CAST)))
     if sheets:
         print("plus %d sheets:" % len(sheets))

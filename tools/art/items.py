@@ -257,8 +257,35 @@ ITEMS = {
 }
 
 
+# ---- the sample event "The Judge's Cake" (pack art of events/src/ev-cake) ----
+def ev_label():
+    cv = Canvas(IW, IH)
+    cv.poly([(1, 6), (16, 6), (22, 12), (16, 18), (1, 18)], fill=W, outline=K)   # a paper tag
+    cv.ellipse(15, 10, 18, 13, fill=8, outline=K)                                 # its hole
+    cv.line([(18, 11), (22, 1)], 5)                                                # the string
+    cv.rect(3, 8, 3, 3, fill=K)                                                    # a tiny "!"
+    for y in (9, 12, 15):
+        cv.line([(7, y), (13, y)], 6)
+    cv.line([(3, 13), (5, 13)], 6)
+    cv.line([(3, 15), (5, 15)], 6)
+    return cv
+
+
+def ev_napkin():
+    cv = Canvas(IW, IH)
+    cv.poly([(12, 2), (22, 12), (12, 22), (2, 12)], fill=12, outline=K)           # folded napkin
+    cv.line([(3, 12), (21, 12)], 9)
+    cv.poly([(4, 12), (12, 4), (20, 12)], fill=13)
+    for x, y in ((8, 9), (14, 7), (16, 15), (9, 15), (12, 18)):                   # gold glitter
+        cv.stamp(x - 1, y - 1, [".k.", "kwk", ".k."], {"k": 4, "w": W})
+    return cv
+
+
+EVENT_ITEMS = {"ev_label": ev_label, "ev_napkin": ev_napkin}
+
+
 def build(name, style="pixel"):
-    cv = ITEMS[name]()
+    cv = (ITEMS.get(name) or EVENT_ITEMS[name])()
     cv.outline(K)
     if style == "silhouette":
         cv.reduce([0, 8, 15])

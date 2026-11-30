@@ -1,0 +1,1 @@
+ACEDET.addArt({"dir": "art/", "items": {"bg_breakroom": {"h": 100, "spots": {"bin": [126, 52, 20, 36], "fridge": [6, 12, 34, 68], "table": [72, 44, 50, 42]}, "w": 150}, "ev_label": {"h": 24, "w": 24}, "ev_napkin": {"h": 24, "w": 24}}, "pack": "ev-cake", "scales": [2, 3, 4, 5, 6, 7, 8, 9, 10]});

@@ -622,6 +622,60 @@ def bg_promptbox():
     return cv
 
 
+# ---- the sample event "The Judge's Cake" (pack art of events/src/ev-cake) ----
+def bg_breakroom():
+    cv = Canvas(BW, BH, 11)
+    cv.pattern_fill(0, 0, BW, 66, STRIPES)
+    floor(cv, 66, TILES)
+    # the fridge, with a magnet and the note on the door
+    cv.rect(8, 14, 30, 62, fill=13, outline=K)
+    cv.line([(8, 32), (37, 32)], K)
+    cv.rect(33, 20, 2, 8, fill=6, outline=K)
+    cv.rect(33, 38, 2, 14, fill=6, outline=K)
+    cv.rect(14, 40, 12, 10, fill=W, outline=K)
+    for y in (43, 46):
+        cv.line([(16, y), (23, y)], 6)
+    cv.rect(18, 38, 4, 3, fill=3, outline=K)
+    cv.rect(10, 76, 4, 3, fill=4)
+    cv.rect(32, 76, 4, 3, fill=4)
+    cv.spot("fridge", 6, 12, 34, 68)
+    # the vending machine: hot chocolate only
+    cv.rect(46, 10, 22, 56, fill=3, outline=K)
+    cv.rect(49, 14, 16, 22, fill=12, outline=K)
+    for y in (18, 24, 30):
+        cv.rect(52, y, 4, 4, fill=W, outline=K)
+        cv.line([(58, y + 1), (62, y + 1)], 6)
+    cv.rect(52, 42, 10, 3, fill=1, outline=K)
+    cv.rect(52, 52, 10, 10, fill=1, outline=K)
+    cv.rect(55, 56, 4, 6, fill=W, outline=K)
+    cv.px(57, 54, 9)
+    # the clock
+    clock(cv, 96, 16, 8)
+    # the table: an empty plate with crumbs and the glittery napkin
+    cv.rect(74, 56, 46, 5, fill=6, outline=K)
+    cv.rect(78, 61, 4, 24, fill=4, outline=K)
+    cv.rect(112, 61, 4, 24, fill=4, outline=K)
+    cv.ellipse(96, 50, 114, 56, fill=W, outline=K)
+    cv.ellipse(100, 51, 110, 54, outline=11)
+    for x, y in ((99, 49), (103, 48), (112, 49), (106, 47)):
+        cv.px(x, y, 6)
+    cv.poly([(80, 52), (90, 49), (94, 55), (83, 56)], fill=9, outline=K)
+    for x, y in ((84, 52), (88, 51), (86, 54), (91, 53)):
+        cv.px(x, y, W)
+    cv.spot("table", 72, 44, 50, 42)
+    # the bin, a banana peel hanging over the rim
+    cv.poly([(128, 64), (144, 64), (142, 86), (130, 86)], fill=7, outline=K)
+    cv.rect(127, 61, 18, 4, fill=5, outline=K)
+    for x in (133, 137, 141):
+        cv.line([(x - 1, 67), (x - 2, 83)], 5)
+    cv.poly([(132, 61), (135, 54), (137, 61)], fill=13, outline=K)
+    cv.poly([(137, 61), (141, 56), (140, 63)], fill=13, outline=K)
+    cv.spot("bin", 126, 52, 20, 36)
+    return cv
+
+
+EVENT = {"bg_breakroom": bg_breakroom}
+
 SHARED = {
     "court_defense": court_defense,
     "court_prosecution": court_prosecution,
@@ -647,4 +701,5 @@ SPOTS = {
     "bg_backstage": ["intercom", "ropes", "thunder", "rack"],
     "bg_understage": ["ladder", "tunnel", "props", "footprints"],
     "bg_promptbox": ["book", "thermos", "lamp"],
+    "bg_breakroom": ["fridge", "table", "bin"],
 }
