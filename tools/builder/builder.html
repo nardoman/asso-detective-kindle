@@ -1,0 +1,2198 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Ace Detective - Case builder</title>
+<!--
+  Ace Detective case builder (template). build.py builder replaces the three
+  placeholders below with package/app/js/engine.js, package/app/js/registry.js
+  and the catalogue (tools/builder/catalog.json plus the @2 PNG of every shared
+  art id) and writes builder/acedetective-builder.html. ES2017, no libraries,
+  no modules, no network. CSS classes aceb-*, storage keys aceb.v1.*, JS ACEB.
+-->
+<style>
+body { margin: 0; font: 14px/1.35 Georgia, "Times New Roman", serif; color: #111; background: #f4f4f4; }
+#aceb-root { padding: 0 0 40px 0; }
+#aceb-head { background: #222; color: #fff; padding: 8px 14px; }
+#aceb-head b { font-size: 18px; }
+#aceb-head .aceb-chip { background: #444; color: #fff; border-color: #666; }
+#aceb-head .aceb-chip.aceb-sel { background: #fff; color: #111; }
+#aceb-headr { float: right; }
+#aceb-banner { background: #ffe066; color: #111; padding: 6px 14px; border-bottom: 1px solid #c9a400; }
+#aceb-tabs { background: #ddd; padding: 6px 10px 0 10px; border-bottom: 1px solid #999; }
+.aceb-tab { display: inline-block; padding: 6px 12px; margin-right: 2px; border: 1px solid #999; border-bottom: none;
+  background: #eee; cursor: pointer; border-radius: 4px 4px 0 0; }
+.aceb-tab.aceb-sel { background: #fff; font-weight: bold; position: relative; top: 1px; }
+#aceb-casebar { background: #fff; padding: 6px 14px; border-bottom: 1px solid #ccc; }
+#aceb-msgs { padding: 0 14px; }
+.aceb-msg { margin: 6px 0; padding: 5px 8px; border-radius: 3px; }
+.aceb-msg.aceb-err { background: #f8d7da; border: 1px solid #c33; }
+.aceb-msg.aceb-warn { background: #fff3cd; border: 1px solid #c9a400; }
+.aceb-msg.aceb-ok { background: #d8f0dc; border: 1px solid #393; }
+#aceb-main { padding: 8px 14px; }
+.aceb-sec { background: #fff; border: 1px solid #bbb; border-radius: 4px; margin: 8px 0; }
+.aceb-sech { padding: 6px 10px; font-weight: bold; cursor: pointer; background: #eaeaea; border-radius: 4px; }
+.aceb-secb { padding: 8px 10px; }
+.aceb-row { margin: 4px 0; }
+.aceb-lab { display: inline-block; min-width: 110px; color: #444; vertical-align: top; padding-top: 3px; }
+.aceb-in { font: inherit; padding: 2px 4px; border: 1px solid #999; border-radius: 3px; min-width: 220px; }
+textarea.aceb-in { width: 520px; vertical-align: top; }
+.aceb-in.aceb-num { min-width: 0; width: 44px; }
+.aceb-in.aceb-bad { border-color: #c00; background: #fdd; }
+.aceb-ta { display: inline-block; }
+.aceb-cnt { font-size: 11px; color: #666; margin-left: 4px; }
+.aceb-cnt.aceb-over { color: #c00; font-weight: bold; }
+.aceb-chips { display: inline; }
+.aceb-chip { display: inline-block; padding: 2px 8px; margin: 2px 3px 2px 0; border: 1px solid #888; border-radius: 12px;
+  background: #f7f7f7; cursor: pointer; vertical-align: middle; }
+.aceb-chip.aceb-sel { background: #222; color: #fff; border-color: #222; }
+.aceb-chip.aceb-img { border-radius: 4px; padding: 2px; text-align: center; font-size: 11px; }
+.aceb-chip.aceb-img.aceb-sel { background: #333; }
+.aceb-chip img, .aceb-px { image-rendering: pixelated; display: block; margin: 0 auto; }
+.aceb-btn { display: inline-block; padding: 2px 9px; margin: 2px 3px 2px 0; border: 1px solid #555; border-radius: 3px;
+  background: #e4e4e4; cursor: pointer; }
+.aceb-btn.aceb-armed { background: #c33; color: #fff; }
+.aceb-btn.aceb-main { background: #234; color: #fff; font-weight: bold; padding: 5px 14px; }
+.aceb-off, .aceb-btn.aceb-off, .aceb-chip.aceb-off { opacity: 0.45; cursor: default; }
+.aceb-item { border-left: 3px solid #ccc; padding: 4px 8px; margin: 6px 0; background: #fafafa; }
+.aceb-step { border-left: 3px solid #89a; padding: 4px 8px; margin: 6px 0; background: #f8fafc; }
+.aceb-step .aceb-n { font-weight: bold; color: #456; margin-right: 6px; }
+.aceb-sub { font-weight: bold; margin: 8px 0 2px 0; }
+.aceb-note { color: #555; font-style: italic; margin: 4px 0; }
+.aceb-grid { display: inline-block; vertical-align: top; margin: 4px; text-align: center; font-size: 11px; }
+.aceb-prob { padding: 4px 8px; margin: 3px 0; cursor: pointer; border-radius: 3px; }
+.aceb-prob.aceb-err { background: #f8d7da; }
+.aceb-prob.aceb-warn { background: #fff3cd; }
+.aceb-hotcv { border: 1px solid #333; cursor: crosshair; display: block; margin: 6px 0; }
+.aceb-cv { border: 1px solid #333; background: #cfe; margin: 4px 8px 4px 0; vertical-align: top; }
+.aceb-new { margin: 6px 0; }
+input[type=file] { margin: 4px 0; }
+input[type=range] { vertical-align: middle; width: 200px; }
+</style>
+</head>
+<body>
+<div id="aceb-root"></div>
+<script>/*@@ENGINE@@*/</script>
+<script>/*@@REGISTRY@@*/</script>
+<script>
+'use strict';
+const ACEB = window.ACEB = {};
+ACEB.CAT = /*@@CATALOG@@*/;
+
+ACEB.STR = {
+  it: {
+    title: 'Costruttore di casi', tab_pack: 'Pacchetto', tab_chars: 'Personaggi', tab_evidence: 'Prove',
+    tab_locations: 'Luoghi', tab_scripts: 'Copioni', tab_trial: 'Processo', tab_images: 'Immagini',
+    tab_check: 'Verifica', tab_data: 'Dati', caseLabel: 'Caso:', noCase: 'Aggiungi un caso nella scheda Pacchetto.',
+    sec_pack: 'Pacchetto', packId: 'Id pacchetto', version: 'Versione', packName: 'Nome',
+    sec_cases: 'Casi', sec_case: 'Caso', addCase: 'Aggiungi caso', dup: 'Duplica', del: 'Elimina',
+    confirm: 'Tocca di nuovo per confermare', up: '\u2191', down: '\u2193', caseTitle: 'Titolo', caseBlurb: 'Descrizione', textL: 'Testo',
+    sec_stories: 'Storie', addStory: 'Aggiungi storia', storyTitle: 'Titolo', storyBlurb: 'Descrizione',
+    episodes: 'Episodi', addEpisode: 'Aggiungi episodio:', sec_carry: 'Da portare dall\'episodio precedente',
+    carryEv: 'Prove', carryFlags: 'Flag', noneYet: '(nessuno)',
+    sec_cast: 'Cast pronto', protagonist: 'Protagonisti', antagonist: 'Antagonisti', other: 'Altri',
+    castNote: 'Tocca un personaggio per aggiungerlo al caso con posto, espressioni e nomi predefiniti.',
+    sec_newchar: 'Nuovo personaggio', addChar: 'Aggiungi personaggio', name: 'Nome', seat: 'Posto',
+    seat_defense: 'Difesa', seat_prosecution: 'Accusa', seat_witness: 'Testimone', seat_judge: 'Giudice', seat_none: 'Nessuno',
+    expressions: 'Espressioni', addExpr: 'Aggiungi espressione', upload: 'Carica immagine', copyLook: 'Copia l\'aspetto di\u2026',
+    noImage: 'manca l\'immagine', delChar: 'Elimina personaggio',
+    icon: 'Icona', desc: 'Descrizione', addEv: 'Aggiungi prova', uploadIcon: 'Carica icona',
+    bg: 'Sfondo', uploadBg: 'Carica sfondo', idle: 'Frase in attesa', addIdle: 'Aggiungi frase', enter: 'Copione d\'ingresso',
+    none: 'nessuno', people: 'Persone', addPerson: 'Aggiungi persona:', expr: 'Espressione', topics: 'Argomenti',
+    addTopic: 'Aggiungi argomento', label: 'Etichetta', script: 'Copione', cond: 'Condizione', addCond: '+ condizione',
+    present: 'Prove mostrate', addPresent: 'Aggiungi prova mostrata:', presentDefault: 'Copione per le altre prove',
+    hotspots: 'Punti da esaminare', addHot: 'Aggiungi punto', hotNote: 'I punti sono invisibili nel gioco: l\'oggetto deve vedersi nell\'immagine. Trascina sul riquadro per disegnare il rettangolo del punto selezionato.',
+    draw: 'Disegna', spot: 'Zona pronta', rect: 'Rettangolo', addLoc: 'Aggiungi luogo', sec_moves: 'Spostamenti',
+    addMove: 'Aggiungi:', sec_exit: 'Uscita verso il processo', addExit: 'Aggiungi uscita', exitEv: 'Prove necessarie',
+    hint: 'Suggerimento', delExit: 'Togli uscita', delLoc: 'Elimina luogo',
+    addScr: 'Aggiungi copione', addStep: 'Aggiungi passo', thought: 'pensiero', speaker: 'Chi parla', narrator: 'narratore',
+    flag: 'Flag', art: 'Immagine', shout: 'Grido', delScr: 'Elimina copione', win: 'vittoria',
+    sec_trial: 'Copioni del caso', start: 'Inizio', wrong: 'Errore', gameover: 'Game over',
+    addCe: 'Aggiungi controinterrogatorio', witness: 'Testimone', loop: 'Ripetizione', statements: 'Dichiarazioni',
+    addSt: 'Aggiungi dichiarazione', press: 'Insisti', solve: 'Prova giusta', solveScript: 'Copione della prova giusta',
+    soft: 'Suggerimenti gratuiti', addSoft: 'Aggiungi suggerimento', addDem: 'Aggiungi richiesta di prova', prompt: 'Domanda',
+    answer: 'Risposte giuste', delCe: 'Elimina', ceTitle: 'Titolo',
+    sec_catalog: 'Catalogo (sola lettura)', sec_conv: 'Carica e converti un\'immagine', projectImages: 'Immagini del progetto',
+    kind: 'Tipo', kind_bg: 'Sfondo 150x100', kind_portrait: 'Ritratto 64x88', kind_icon: 'Icona 24x24', kind_still: 'Scena intera 150x200',
+    kind_other: 'Altro', fit: 'Adattamento', fit_cover: 'Riempi', fit_contain: 'Adatta', bright: 'Luminosit\u00e0', contrast: 'Contrasto',
+    dither: 'Retino', dither_none: 'Nessuno', dither_bayer: 'Retinato 2x2', removeBg: 'Rimuovi sfondo', tol: 'Tolleranza',
+    outline: 'Contorno', original: 'Originale', result: 'Risultato', save: 'Salva immagine', cancel: 'Annulla',
+    imageId: 'Id immagine', rename: 'Rinomina', usedBy: 'Usata da:', delImg: 'Elimina immagine',
+    limits: 'File fino a 10 MB e 4096x4096 pixel.',
+    sec_check: 'Verifica', runCheck: 'Verifica di nuovo', problems: 'problemi', errors: 'errori', warnings: 'avvisi',
+    noProblems: 'Nessun problema: il pacchetto si pu\u00f2 esportare.', exportPack: 'Esporta pacchetto',
+    exportNote: 'Decomprimi lo zip in /mnt/us/acedetective/packs/ sul Kindle.',
+    sec_data: 'Dati del costruttore', exportJson: 'Esporta dati', importJson: 'Importa dati (JSON)',
+    sec_import: 'Importa un pacchetto', impFiles: 'File del pacchetto', impDir: 'Cartella del pacchetto', impZip: 'Zip del pacchetto',
+    impReady: 'Pronto da importare: {what}', impApply: 'Sostituisci il progetto', impCancel: 'Annulla',
+    newProject: 'Nuovo progetto vuoto', newProjectNote: 'Cancella il progetto attuale (esporta prima i dati).',
+    saveFailed: 'Salvataggio automatico non riuscito: esporta i dati', internal: 'Errore interno: {e}',
+    badId: 'Id non valido o gi\u00e0 usato: {id}', reserved: 'Id riservato: {id}', exported: 'Scaricato {f}',
+    imported: 'Progetto importato: {what}', imgSaved: 'Immagine {id} salvata', tooBig: '{f}: file troppo grande ({max})',
+    unreadable: '{f}: file non leggibile ({e})', wrapper: '{f}: non \u00e8 un file dati di Ace Detective', badJson: '{f}: JSON non valido ({e})',
+    badFormat: '{f}: non \u00e8 un file dati del costruttore', imgDecode: '{f}: immagine non leggibile', imgLimits: '{f}: immagine oltre 4096x4096',
+    noPack: 'Manca pack.js', extractZip: 'Estrai lo zip e importa la cartella', zipName: 'Nome non valido nello zip: {n}',
+    zipBad: '{f}: zip non valido', zipMany: '{f}: troppe voci', notUniform: 'immagine {id}: i pixel di un blocco non sono uguali (ricostruita dal primo)',
+    noPng: 'immagine {id}: manca il PNG', rectSmall: 'Il rettangolo deve essere almeno 8x8', imgInUse: 'Immagine in uso: {refs}',
+    checkErrors: 'Correggi gli errori prima di esportare', projEmpty: 'Progetto vuoto', exitNeedsEv: 'Aggiungi prima una prova',
+    emptyText: 'testo vuoto', noImg: 'immagine {id}: nessun disegno', maxExpr: 'Al massimo 6 espressioni',
+    condAll: 'tutte', condAny: 'almeno una', condHas: 'ha la prova', condFlag: 'flag', condNot: 'non', addTerm: '+ termine',
+    delCond: 'togli condizione', condJson: 'Condizione avanzata (JSON)'
+  },
+  en: {
+    title: 'Case builder', tab_pack: 'Pack', tab_chars: 'Characters', tab_evidence: 'Evidence',
+    tab_locations: 'Locations', tab_scripts: 'Scripts', tab_trial: 'Trial', tab_images: 'Images',
+    tab_check: 'Check', tab_data: 'Data', caseLabel: 'Case:', noCase: 'Add a case in the Pack tab.',
+    sec_pack: 'Pack', packId: 'Pack id', version: 'Version', packName: 'Name',
+    sec_cases: 'Cases', sec_case: 'Case', addCase: 'Add case', dup: 'Duplicate', del: 'Delete',
+    confirm: 'Tap again to confirm', up: '\u2191', down: '\u2193', caseTitle: 'Title', caseBlurb: 'Blurb', textL: 'Text',
+    sec_stories: 'Stories', addStory: 'Add story', storyTitle: 'Title', storyBlurb: 'Blurb',
+    episodes: 'Episodes', addEpisode: 'Add episode:', sec_carry: 'Carried from the previous episode',
+    carryEv: 'Evidence', carryFlags: 'Flags', noneYet: '(none)',
+    sec_cast: 'Ready-made cast', protagonist: 'Protagonists', antagonist: 'Antagonists', other: 'Others',
+    castNote: 'Tap a character to add it to the case with its default seat, expressions and names.',
+    sec_newchar: 'New character', addChar: 'Add character', name: 'Name', seat: 'Seat',
+    seat_defense: 'Defense', seat_prosecution: 'Prosecution', seat_witness: 'Witness', seat_judge: 'Judge', seat_none: 'None',
+    expressions: 'Expressions', addExpr: 'Add expression', upload: 'Upload image', copyLook: 'Copy the look of\u2026',
+    noImage: 'image missing', delChar: 'Delete character',
+    icon: 'Icon', desc: 'Description', addEv: 'Add evidence', uploadIcon: 'Upload icon',
+    bg: 'Background', uploadBg: 'Upload background', idle: 'Idle line', addIdle: 'Add line', enter: 'Enter script',
+    none: 'none', people: 'People', addPerson: 'Add person:', expr: 'Expression', topics: 'Topics',
+    addTopic: 'Add topic', label: 'Label', script: 'Script', cond: 'Condition', addCond: '+ condition',
+    present: 'Presented evidence', addPresent: 'Add presented evidence:', presentDefault: 'Script for other evidence',
+    hotspots: 'Hotspots', addHot: 'Add hotspot', hotNote: 'Hotspots are invisible in the game: the object must be visible in the image. Drag on the picture to draw the rectangle of the selected hotspot.',
+    draw: 'Draw', spot: 'Ready-made spot', rect: 'Rectangle', addLoc: 'Add location', sec_moves: 'Moves',
+    addMove: 'Add:', sec_exit: 'Exit to the trial', addExit: 'Add exit', exitEv: 'Evidence needed',
+    hint: 'Hint', delExit: 'Remove exit', delLoc: 'Delete location',
+    addScr: 'Add script', addStep: 'Add step', thought: 'thought', speaker: 'Speaker', narrator: 'narrator',
+    flag: 'Flag', art: 'Image', shout: 'Shout', delScr: 'Delete script', win: 'win',
+    sec_trial: 'Case scripts', start: 'Start', wrong: 'Wrong', gameover: 'Game over',
+    addCe: 'Add cross-examination', witness: 'Witness', loop: 'Loop', statements: 'Statements',
+    addSt: 'Add statement', press: 'Press', solve: 'Right evidence', solveScript: 'Script of the right evidence',
+    soft: 'Free hints', addSoft: 'Add hint', addDem: 'Add evidence demand', prompt: 'Prompt',
+    answer: 'Right answers', delCe: 'Delete', ceTitle: 'Title',
+    sec_catalog: 'Catalogue (read only)', sec_conv: 'Upload and convert an image', projectImages: 'Project images',
+    kind: 'Kind', kind_bg: 'Background 150x100', kind_portrait: 'Portrait 64x88', kind_icon: 'Icon 24x24', kind_still: 'Full scene 150x200',
+    kind_other: 'Other', fit: 'Fit', fit_cover: 'Fill', fit_contain: 'Fit inside', bright: 'Brightness', contrast: 'Contrast',
+    dither: 'Dither', dither_none: 'None', dither_bayer: 'Ordered 2x2', removeBg: 'Remove background', tol: 'Tolerance',
+    outline: 'Outline', original: 'Original', result: 'Result', save: 'Save image', cancel: 'Cancel',
+    imageId: 'Image id', rename: 'Rename', usedBy: 'Used by:', delImg: 'Delete image',
+    limits: 'Files up to 10 MB and 4096x4096 pixels.',
+    sec_check: 'Check', runCheck: 'Check again', problems: 'problems', errors: 'errors', warnings: 'warnings',
+    noProblems: 'No problems: the pack can be exported.', exportPack: 'Export pack',
+    exportNote: 'Unzip it into /mnt/us/acedetective/packs/ on the Kindle.',
+    sec_data: 'Builder data', exportJson: 'Export data', importJson: 'Import data (JSON)',
+    sec_import: 'Import a pack', impFiles: 'Pack files', impDir: 'Pack folder', impZip: 'Pack zip',
+    impReady: 'Ready to import: {what}', impApply: 'Replace the project', impCancel: 'Cancel',
+    newProject: 'New empty project', newProjectNote: 'Deletes the current project (export the data first).',
+    saveFailed: 'Autosave failed: export the data', internal: 'Internal error: {e}',
+    badId: 'Invalid or already used id: {id}', reserved: 'Reserved id: {id}', exported: 'Downloaded {f}',
+    imported: 'Project imported: {what}', imgSaved: 'Image {id} saved', tooBig: '{f}: file too large ({max})',
+    unreadable: '{f}: file not readable ({e})', wrapper: '{f}: not an Ace Detective data file', badJson: '{f}: invalid JSON ({e})',
+    badFormat: '{f}: not a builder data file', imgDecode: '{f}: image not readable', imgLimits: '{f}: image larger than 4096x4096',
+    noPack: 'pack.js is missing', extractZip: 'Extract the zip and import the folder', zipName: 'Invalid name in the zip: {n}',
+    zipBad: '{f}: invalid zip', zipMany: '{f}: too many entries', notUniform: 'image {id}: the pixels of a block differ (rebuilt from the first)',
+    noPng: 'image {id}: the PNG is missing', rectSmall: 'The rectangle must be at least 8x8', imgInUse: 'Image in use: {refs}',
+    checkErrors: 'Fix the errors before exporting', projEmpty: 'Empty project', exitNeedsEv: 'Add some evidence first',
+    emptyText: 'empty text', noImg: 'image {id}: no picture', maxExpr: 'At most 6 expressions',
+    condAll: 'all', condAny: 'any', condHas: 'has evidence', condFlag: 'flag', condNot: 'not', addTerm: '+ term',
+    delCond: 'remove condition', condJson: 'Advanced condition (JSON)'
+  }
+};
+/* ---------------------------------------------------------------- constants */
+const CAT = ACEB.CAT, E = ACEDET.engine, R = ACEDET;
+const ID_RX = /^[a-z0-9_]+$/, PACK_RX = /^[a-z0-9_-]+$/, KEY_RX = /^[a-z0-9_.]+$/, LANG_RX = /^[a-z]{2,3}(-[a-z0-9]+)?$/;
+const RESERVED = ['core', 'story', 'story2', 'fixture'];
+const LANGS = ['it', 'en'];
+const TABS = ['pack', 'chars', 'evidence', 'locations', 'scripts', 'trial', 'images', 'check', 'data'];
+const STEP_KEYS = { say: ['t', 'x', 'think'], show: ['x'], bg: [], get: [], set: [], unset: [], still: ['shout'], court: [],
+  goto: [], investigate: [], move: [], ce: [], demand: [], end: [] };
+const STEP_TYPES = Object.keys(STEP_KEYS);
+const MODE_STEPS = ['investigate', 'move', 'ce', 'demand', 'end'];
+const SEATS = ['defense', 'prosecution', 'witness', 'judge', 'none'];
+const SHOUTS = ['ace', 'protest', 'notguilty', 'guilty'];
+const KINDS = { bg: [150, 100], portrait: [64, 88], icon: [24, 24], still: [150, 200] };
+const SCALES = CAT.scales;
+const PFX = 'aceb.v1.';
+const MAX_LINE = 240, MAX_TITLE = 200, MAX_BLURB = 600, MAX_EXPR = 6, MAX_STORIES = 10, MAX_EPISODES = 20, MAX_EV = 40;
+const FORBIDDEN = ['objection', 'obiezione', 'hold it!', 'take that!'];
+const MB = 1024 * 1024;
+const LIM = { pack: 5 * MB, json: 20 * MB, image: 10 * MB, dim: 4096, zip: 50 * MB, entries: 2000 };
+const WRAP_RX = /^\s*ACEDET\.(addPack|addPackText|addArt)\(([\s\S]*)\);\s*$/;
+const TEXT_MAPS = ['evidence', 'locations', 'topics', 'ces', 'demands', 'labels', 'lines'];
+
+/* ---------------------------------------------------------------- state */
+const S = ACEB.S = { lang: 'it', tab: 'pack', open: {}, project: null, ci: 0, msgs: [], arm: null, conv: null,
+  pending: null, selHot: {}, drag: null, pick: null, saveFailed: false, timer: null, probs: null };
+
+function lsGet(k) { try { return window.localStorage.getItem(PFX + k); } catch (e) { return null; } }
+function lsSet(k, v) {
+  try { window.localStorage.setItem(PFX + k, v); return true; } catch (e) { console.warn('aceb: storage failed: ' + e); return false; }
+}
+
+/* ---------------------------------------------------------------- small helpers */
+const own = (o, k) => o !== null && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
+const isObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const isInt = x => typeof x === 'number' && Number.isInteger(x);
+const deep = x => JSON.parse(JSON.stringify(x));
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+function t(k, m) {
+  const s = (ACEB.STR[S.lang] && ACEB.STR[S.lang][k]) || ACEB.STR.it[k] || k;
+  return m ? s.replace(/\{(\w+)\}/g, (a, n) => (n in m ? String(m[n]) : a)) : s;
+}
+function onlyKey(o) { const ks = Object.keys(o); return ks.length === 1 ? ks[0] : null; }
+function stepType(s) {
+  if (!isObj(s)) return null;
+  const ts = Object.keys(s).filter(k => k !== 'if' && own(STEP_KEYS, k));
+  return ts.length === 1 ? ts[0] : null;
+}
+function msg(lvl, text) { S.msgs.push({ lvl, text }); if (lvl === 'err') console.warn('aceb: ' + text); }
+
+/* ---------------------------------------------------------------- project model */
+function emptyProject() {
+  return { format: 'acedet-builder', version: 1,
+    pack: { format: 1, id: '', version: [1, 0, 0], cases: [] },
+    texts: { it: { format: 1, pack: '', lang: 'it', name: '', cases: {} }, en: { format: 1, pack: '', lang: 'en', name: '', cases: {} } },
+    art: { items: {} }, seq: 1 };
+}
+function validProject(p) {
+  return isObj(p) && p.format === 'acedet-builder' && p.version === 1 && isObj(p.pack) && Array.isArray(p.pack.cases) &&
+    isObj(p.texts) && isObj(p.art) && isObj(p.art.items) && isInt(p.seq);
+}
+const P = () => S.project;
+function curCase() {
+  const cs = P().pack.cases;
+  if (!cs.length) return null;
+  if (S.ci >= cs.length || S.ci < 0) S.ci = 0;
+  return cs[S.ci];
+}
+const CP = (...rest) => ['pack', 'cases', S.ci, ...rest];
+function newKey() { return 'b' + (P().seq++); }
+function maxSeq(p) {
+  let n = 0;
+  JSON.stringify([p.pack, p.texts]).replace(/"b(\d{1,9})"/g, (a, d) => { n = Math.max(n, +d); return a; });
+  return n;
+}
+function langText(l) {
+  const T = P().texts;
+  if (!isObj(T[l])) T[l] = { format: 1, pack: P().pack.id, lang: l, name: '', cases: {} };
+  return T[l];
+}
+function caseText(l, cid, create) {
+  if (!create && !isObj(P().texts[l])) return null;
+  const T = create ? langText(l) : P().texts[l];
+  if (!isObj(T.cases)) { if (!create) return null; T.cases = {}; }
+  if (!isObj(T.cases[cid])) { if (!create) return null; T.cases[cid] = {}; }
+  return T.cases[cid];
+}
+function getT(l, cid, map, key, sub) {
+  const ct = caseText(l, cid, false);
+  if (!ct) return '';
+  if (!map) return typeof ct[key] === 'string' ? ct[key] : '';
+  const m = ct[map];
+  if (!isObj(m) || !own(m, key)) return '';
+  const v = sub ? (isObj(m[key]) ? m[key][sub] : '') : m[key];
+  return typeof v === 'string' ? v : '';
+}
+function setT(l, cid, map, key, sub, val) {
+  const ct = caseText(l, cid, true);
+  if (!map) { ct[key] = val; return; }
+  if (!isObj(ct[map])) ct[map] = {};
+  const m = ct[map];
+  if (sub) {
+    if (!isObj(m[key])) m[key] = { name: '', desc: '' };
+    m[key][sub] = val;
+  } else m[key] = val;
+}
+function seedT(cid, map, key, sub, vals) {
+  for (const l of LANGS) if (!getT(l, cid, map, key, sub)) setT(l, cid, map, key, sub, vals ? (vals[l] || '') : '');
+}
+function charName(c, id) { return getT(S.lang, c.id, 'chars', id) || getT('it', c.id, 'chars', id) || id; }
+
+/* paths: arrays of keys; encoded as '/'-joined components, numbers as #n */
+const enc = path => path.map(x => (typeof x === 'number' ? '#' + x : encodeURIComponent(x))).join('/');
+const dec = s => s.split('/').map(x => (x[0] === '#' ? +x.slice(1) : decodeURIComponent(x)));
+function pathGet(path) {
+  let o = P();
+  for (const k of path) { if (o === null || typeof o !== 'object') return undefined; o = o[k]; }
+  return o;
+}
+function pathSet(path, v) {
+  let o = P();
+  for (let i = 0; i < path.length - 1; i++) {
+    const k = path[i];
+    if (o[k] === null || typeof o[k] !== 'object') o[k] = typeof path[i + 1] === 'number' ? [] : {};
+    o = o[k];
+  }
+  const last = path[path.length - 1];
+  if (v === undefined) { if (Array.isArray(o)) o.splice(last, 1); else delete o[last]; } else o[last] = v;
+}
+
+/* the art an id resolves to: the project's first, then the catalogue (the game's rule) */
+function artOf(id) {
+  if (typeof id !== 'string') return null;
+  if (own(P().art.items, id)) return P().art.items[id];
+  if (own(CAT.art, id)) return CAT.art[id];
+  return null;
+}
+function artUrl(id) { const a = artOf(id); return a ? a.png || null : null; }
+function artIds(kind) {
+  const out = [];
+  for (const id of Object.keys(CAT.art).sort()) if (CAT.art[id].kind === kind && !own(P().art.items, id)) out.push(id);
+  for (const id of Object.keys(P().art.items).sort()) if (P().art.items[id].kind === kind) out.push(id);
+  return out;
+}
+function kindOf(w, h) {
+  for (const k of Object.keys(KINDS)) if (KINDS[k][0] === w && KINDS[k][1] === h) return k;
+  return 'other';
+}
+
+/* ---------------------------------------------------------------- HTML helpers */
+function img(url, w, h, cls) {
+  if (!url) return '<span class="aceb-note">' + esc(t('noImage')) + '</span>';
+  return '<img class="aceb-px ' + (cls || '') + '" src="' + url + '" style="width:' + w + 'px;height:' + h + 'px" alt="">';
+}
+function thumb(id, k) {
+  const a = artOf(id);
+  if (!a) return img(null);
+  return img(a.png, Math.round(a.w * k), Math.round(a.h * k), '');   /* shown at k x the base size */
+}
+function attrs(o) {
+  return Object.keys(o).filter(k => o[k] !== undefined && o[k] !== null)
+    .map(k => 'data-' + k + '="' + esc(String(o[k])) + '"').join(' ');
+}
+const tcode = v => (v === null ? 'n' : v === undefined ? 'u' : typeof v === 'boolean' ? 'b' : typeof v === 'number' ? 'i' : 's');
+function chip(label, a, sel, cls) {
+  return '<span class="aceb-chip' + (sel ? ' aceb-sel' : '') + (cls ? ' ' + cls : '') + '" ' + attrs(a) + '>' + label + '</span>';
+}
+/* one-choice chips writing a value (string, null, bool, or undefined = remove the key) at path */
+function setChips(f, path, opts, cur, act) {
+  return '<div class="aceb-chips" data-f="' + f + '">' + opts.map(o => {
+    const v = o.v;
+    return chip(o.label != null ? o.label : esc(String(v)), { act: act || 'set', k: enc(path), v: v == null ? '' : String(v), t: tcode(v) },
+      cur === v || (cur === undefined && v === undefined), o.cls);
+  }).join('') + '</div>';
+}
+function toggleChips(f, path, opts, arr, act) {
+  const a = Array.isArray(arr) ? arr : [];
+  return '<div class="aceb-chips" data-f="' + f + '">' + (opts.length ? opts.map(o =>
+    chip(o.label != null ? o.label : esc(o.v), { act: act || 'toggle', k: enc(path), v: o.v }, a.includes(o.v), o.cls)).join('')
+    : '<span class="aceb-note">' + esc(t('noneYet')) + '</span>') + '</div>';
+}
+function btn(label, act, a, confirmId, cls, id) {
+  const armed = confirmId && S.arm === confirmId;
+  return '<span ' + (id ? 'id="' + id + '" ' : '') + 'class="aceb-btn' + (armed ? ' aceb-armed' : '') + (cls ? ' ' + cls : '') + '" ' +
+    attrs(Object.assign({ act, confirm: confirmId }, a || {})) + '>' + esc(armed ? t('confirm') : label) + '</span>';
+}
+function row(label, body) { return '<div class="aceb-row"><span class="aceb-lab">' + esc(label) + '</span>' + body + '</div>'; }
+function inp(o) {
+  const a = { bind: o.bind, k: o.path ? enc(o.path) : undefined, kind: o.kind, lang: o.lang, cid: o.cid, map: o.map,
+    key: o.key, sub: o.sub, story: o.story, f: o.f, new: o.new, i: o.i };
+  const v = o.val == null ? '' : String(o.val);
+  if (o.area) {
+    return '<span class="aceb-ta"><textarea class="aceb-in" rows="2" ' + attrs(a) + '>' + esc(v) + '</textarea>' +
+      '<span class="aceb-cnt' + (v.length > MAX_LINE ? ' aceb-over' : '') + '">' + v.length + '/' + MAX_LINE + '</span></span>';
+  }
+  return '<input class="aceb-in' + (o.cls ? ' ' + o.cls : '') + '" type="text" ' + attrs(a) + ' value="' + esc(v) + '"' +
+    (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + '>';
+}
+/* IT and EN inputs for one case text (map null: title/blurb) */
+function txt(f, map, key, sub, area, labelKey) {
+  const c = curCase(), lab = labelKey || { title: 'caseTitle', blurb: 'caseBlurb' }[f] || f;
+  return LANGS.map(l => row(t(lab) + ' ' + l.toUpperCase(),
+    inp({ bind: 'ct', lang: l, cid: c.id, map: map || '', key, sub, f, area, val: getT(l, c.id, map, key, sub) }))).join('');
+}
+function newRow(name, label, act, extra) {
+  return '<div class="aceb-new">' + inp({ bind: 'new', new: name, ph: 'id', f: 'new' }) + ' ' + btn(label, act, Object.assign({ new: name }, extra || {})) + '</div>';
+}
+function newVal(name) { const e = document.querySelector('input[data-new="' + name + '"]'); return e ? e.value.trim() : ''; }
+function sec(id, title, body, defOpen) {
+  const open = own(S.open, id) ? S.open[id] : defOpen !== false;
+  return '<div class="aceb-sec" id="aceb-sec-' + esc(id) + '"><div class="aceb-sech" ' + attrs({ act: 'sec', v: id, open: open ? 1 : 0 }) + '>' +
+    (open ? '\u25be ' : '\u25b8 ') + esc(title) + '</div>' + (open ? '<div class="aceb-secb">' + body() + '</div>' : '') + '</div>';
+}
+function fileInput(up, a, multi, dir, accept) {
+  return '<input type="file" ' + attrs(Object.assign({ up }, a || {})) + (multi ? ' multiple' : '') + (dir ? ' webkitdirectory' : '') +
+    (accept ? ' accept="' + accept + '"' : '') + '>';
+}
+const scriptOpts = (c, withNone) => (withNone ? [{ v: undefined, label: esc(t('none')) }] : []).concat(Object.keys(c.scripts).map(v => ({ v })));
+const charsWithPortrait = c => Object.keys(c.chars).filter(k => Array.isArray(c.chars[k].x) && c.chars[k].x.length);
+/* ---------------------------------------------------------------- render */
+const TABV = {};
+const CASE_TABS = ['chars', 'evidence', 'locations', 'scripts', 'trial'];
+function render() {
+  const root = document.getElementById('aceb-root');
+  const y = window.scrollY;
+  document.documentElement.setAttribute('lang', S.lang);
+  let h = '<div id="aceb-head"><span id="aceb-headr">' +
+    LANGS.map(l => chip(l.toUpperCase(), { act: 'lang', v: l }, S.lang === l).replace('<span ', '<span id="aceb-lang-' + l + '" ')).join('') +
+    '</span><b>Ace Detective</b> &middot; ' + esc(t('title')) + (P().pack.id ? ' &middot; <span id="aceb-proj">' + esc(P().pack.id) + '</span>' : '') + '</div>';
+  if (S.saveFailed) h += '<div id="aceb-banner">' + esc(t('saveFailed')) + '</div>';
+  h += '<div id="aceb-tabs">' + TABS.map(n => '<span id="aceb-tab-' + n + '" class="aceb-tab' + (S.tab === n ? ' aceb-sel' : '') + '" ' +
+    attrs({ act: 'tab', v: n }) + '>' + esc(t('tab_' + n)) + '</span>').join('') + '</div>';
+  if (CASE_TABS.includes(S.tab)) {
+    const cs = P().pack.cases;
+    h += '<div id="aceb-casebar">' + esc(t('caseLabel')) + ' ' + (cs.length ? cs.map((c, i) => chip(esc(c.id), { act: 'case', v: i }, i === S.ci)).join('')
+      : '<span class="aceb-note">' + esc(t('noCase')) + '</span>') + '</div>';
+  }
+  h += '<div id="aceb-msgs">' + S.msgs.map(m => '<div class="aceb-msg aceb-' + m.lvl + '">' + esc(m.text) + '</div>').join('') + '</div>';
+  let body;
+  if (CASE_TABS.includes(S.tab) && !curCase()) body = '';
+  else body = TABV[S.tab]();
+  root.innerHTML = h + '<div id="aceb-main" data-tab="' + S.tab + '">' + body + '</div>';
+  postRender();
+  window.scrollTo(0, y);
+}
+
+/* ---------------------------------------------------------------- tab: pack */
+TABV.pack = () => {
+  const p = P(), c = curCase();
+  let h = sec('pack', t('sec_pack'), () =>
+    row(t('packId'), inp({ bind: 'path', path: ['pack', 'id'], kind: 'packid', f: 'id', val: p.pack.id })) +
+    row(t('version'), [0, 1, 2].map(i => inp({ bind: 'path', path: ['pack', 'version', i], kind: 'int', f: 'v' + i, cls: 'aceb-num',
+      val: Array.isArray(p.pack.version) ? p.pack.version[i] : 0 })).join(' . ')) +
+    LANGS.map(l => row(t('packName') + ' ' + l.toUpperCase(), inp({ bind: 'pn', lang: l, f: 'name', val: isObj(p.texts[l]) ? p.texts[l].name || '' : '' }))).join(''));
+  h += sec('cases', t('sec_cases'), () => p.pack.cases.map((cc, i) => '<div class="aceb-item" data-case="' + esc(cc.id) + '">' +
+    chip(esc(cc.id) + (getT(S.lang, cc.id, null, 'title') ? ' &middot; ' + esc(getT(S.lang, cc.id, null, 'title')) : ''), { act: 'case', v: i }, i === S.ci) +
+    btn(t('up'), 'mv', { k: enc(['pack', 'cases']), i, d: -1 }) + btn(t('down'), 'mv', { k: enc(['pack', 'cases']), i, d: 1 }) +
+    btn(t('dup'), 'dupcase', { i }) + btn(t('del'), 'delcase', { i }, 'delcase-' + cc.id) + '</div>').join('') +
+    newRow('case', t('addCase'), 'addcase'));
+  if (c) {
+    h += sec('case', t('sec_case') + ' ' + c.id, () => txt('title', null, 'title') + txt('blurb', null, 'blurb', null, true));
+  }
+  h += sec('stories', t('sec_stories'), storiesBody);
+  if (c) h += sec('carry', t('sec_carry') + ' (' + c.id + ')', carryBody);
+  return h;
+};
+function storiesBody() {
+  const p = P(), st = Array.isArray(p.pack.stories) ? p.pack.stories : [];
+  const used = new Set();
+  st.forEach(s => (s.episodes || []).forEach(e => used.add(e)));
+  return st.map((s, i) => {
+    const eps = Array.isArray(s.episodes) ? s.episodes : [];
+    const ep = ['pack', 'stories', i, 'episodes'];
+    return '<div class="aceb-item" data-story="' + esc(s.id) + '"><div class="aceb-sub">' + esc(s.id) + '</div>' +
+      LANGS.map(l => row(t('storyTitle') + ' ' + l.toUpperCase(), inp({ bind: 'st', lang: l, story: s.id, sub: 'title', f: 'title', val: storyText(l, s.id, 'title') })) +
+        row(t('storyBlurb') + ' ' + l.toUpperCase(), inp({ bind: 'st', lang: l, story: s.id, sub: 'blurb', f: 'blurb', area: true, val: storyText(l, s.id, 'blurb') }))).join('') +
+      row(t('episodes'), '<div class="aceb-chips" data-f="episodes">' + eps.map((e, j) => '<span class="aceb-item" style="display:inline-block;margin:2px">' +
+        (j + 1) + '. ' + esc(e) + ' ' + btn(t('up'), 'mv', { k: enc(ep), i: j, d: -1 }) + btn(t('down'), 'mv', { k: enc(ep), i: j, d: 1 }) +
+        btn('\u2715', 'del', { k: enc(ep.concat([j])) }) + '</span>').join('') + '</div>') +
+      row(t('addEpisode'), toggleChips('addepisode', ep, p.pack.cases.filter(c => !used.has(c.id)).map(c => ({ v: c.id })), [], 'push')) +
+      btn(t('del'), 'delstory', { i }, 'delstory-' + s.id) + '</div>';
+  }).join('') + newRow('story', t('addStory'), 'addstory');
+}
+function storyText(l, sid, sub) {
+  const T = P().texts[l];
+  return isObj(T) && isObj(T.stories) && isObj(T.stories[sid]) && typeof T.stories[sid][sub] === 'string' ? T.stories[sid][sub] : '';
+}
+function allFlags() {
+  const f = new Set();
+  const walk = x => {
+    if (Array.isArray(x)) x.forEach(walk);
+    else if (isObj(x)) for (const k of Object.keys(x)) {
+      if ((k === 'set' || k === 'unset' || k === 'flag') && typeof x[k] === 'string' && ID_RX.test(x[k])) f.add(x[k]);
+      else walk(x[k]);
+    }
+  };
+  walk(P().pack.cases);
+  return [...f].sort();
+}
+function carryBody() {
+  const c = curCase(), cr = isObj(c.carry) ? c.carry : {};
+  return row(t('carryEv'), toggleChips('carryev', CP('carry', 'ev'), Object.keys(c.evidence).map(v => ({ v })), cr.ev, 'carry')) +
+    row(t('carryFlags'), toggleChips('carryflags', CP('carry', 'flags'), allFlags().map(v => ({ v })), cr.flags, 'carry'));
+}
+
+/* ---------------------------------------------------------------- tab: characters */
+TABV.chars = () => {
+  const c = curCase();
+  let h = sec('cast', t('sec_cast'), () => '<div class="aceb-note">' + esc(t('castNote')) + '</div>' +
+    ['protagonist', 'antagonist', 'other'].map(role => row(t(role), '<div class="aceb-chips" data-f="cast-' + role + '">' +
+      Object.keys(CAT.chars).sort().filter(id => CAT.chars[id].role === role).map(id => chip(
+        img(artUrl('p_' + id + '_' + CAT.chars[id].x[0]), 48, 66) + esc(CAT.chars[id].names[S.lang] || id),
+        { act: 'addcast', v: id }, own(c.chars, id), 'aceb-img')).join('') + '</div>')).join(''));
+  const ids = Object.keys(c.chars);
+  for (const id of ids) h += sec('char-' + id, id + ' \u00b7 ' + charName(c, id), () => charBody(c, id), ids.length <= 8);
+  h += sec('newchar', t('sec_newchar'), () => newRow('char', t('addChar'), 'addchar'));
+  return h;
+};
+function charBody(c, id) {
+  const ch = c.chars[id], x = Array.isArray(ch.x) ? ch.x : [];
+  let h = txt('name', 'chars', id);
+  h += row(t('seat'), setChips('seat', CP('chars', id, 'seat'), SEATS.map(v => ({ v, label: esc(t('seat_' + v)) })), ch.seat || 'none'));
+  if (own(CAT.chars, id)) {
+    h += row(t('expressions'), toggleChips('x', CP('chars', id, 'x'), CAT.chars[id].x.map(e => ({ v: e,
+      label: img(artUrl('p_' + id + '_' + e), 32, 44) + esc(e), cls: 'aceb-img' })), x, 'togglex'));
+  } else {
+    h += '<div class="aceb-sub">' + esc(t('expressions')) + '</div>';
+    x.forEach((e, i) => {
+      const aid = 'p_' + id + '_' + e;
+      h += '<div class="aceb-item" data-expr="' + esc(e) + '"><b>' + esc(e) + '</b> ' + (artOf(aid) ? thumb(aid, 1) : img(null)) + ' ' +
+        btn(t('up'), 'mv', { k: enc(CP('chars', id, 'x')), i, d: -1 }) + btn(t('down'), 'mv', { k: enc(CP('chars', id, 'x')), i, d: 1 }) +
+        btn('\u2715', 'del', { k: enc(CP('chars', id, 'x', i)) }) + '<br>' +
+        t('upload') + ': ' + fileInput('portrait', { target: aid, f: 'upload' }, false, false, 'image/*') + ' ' +
+        btn(t('copyLook'), 'pick', { v: aid }) +
+        (S.pick === aid ? '<div class="aceb-chips" data-f="copylook">' + Object.keys(CAT.art).sort().filter(a => CAT.art[a].kind === 'portrait')
+          .map(a => chip(img(CAT.art[a].png, 32, 44) + esc(a.slice(2)), { act: 'copylook', target: aid, v: a }, false, 'aceb-img')).join('') + '</div>' : '') +
+        '</div>';
+    });
+    if (x.length < MAX_EXPR) h += newRow('expr-' + id, t('addExpr'), 'addexpr', { who: id });
+  }
+  h += '<div>' + btn(t('delChar'), 'delchar', { v: id }, 'delchar-' + id) + '</div>';
+  return h;
+}
+
+/* ---------------------------------------------------------------- tab: evidence */
+TABV.evidence = () => {
+  const c = curCase(), ids = Object.keys(c.evidence);
+  let h = '';
+  for (const id of ids) {
+    h += sec('ev-' + id, id + ' \u00b7 ' + (getT(S.lang, c.id, 'evidence', id, 'name') || ''), () => {
+      const ev = c.evidence[id];
+      return row(t('icon'), setChips('icon', CP('evidence', id, 'icon'), artIds('icon').map(v => ({ v,
+        label: img(artUrl(v), 36, 36) + esc(v), cls: 'aceb-img' })), ev.icon)) +
+        row(t('uploadIcon'), fileInput('icon', { target: freeId('ev_' + id), ev: id, f: 'upload' }, false, false, 'image/*')) +
+        txt('name', 'evidence', id, 'name') + txt('desc', 'evidence', id, 'desc', true) +
+        '<div>' + btn(t('del'), 'del', { k: enc(CP('evidence', id)) }, 'delev-' + id) + '</div>';
+    }, ids.length <= 8);
+  }
+  return h + sec('newev', t('addEv'), () => newRow('ev', t('addEv'), 'addev'));
+};
+/* an art id for an upload: base, unless the catalogue already has it */
+function freeId(base) { return own(CAT.art, base) ? base + '_2' : base; }
+/* ---------------------------------------------------------------- conditions editor */
+/* {mode, terms: [{kind: has|flag, v, not}]} for has/flag/not and one level of all/any, else null */
+function condForm(cond) {
+  const term = x => {
+    let not = false;
+    if (isObj(x) && onlyKey(x) === 'not') { not = true; x = x.not; }
+    const k = isObj(x) ? onlyKey(x) : null;
+    if (k === 'has' && typeof x.has === 'string') return { kind: 'has', v: x.has, not };
+    if (k === 'flag' && typeof x.flag === 'string') return { kind: 'flag', v: x.flag, not };
+    return null;
+  };
+  if (!isObj(cond)) return null;
+  const k = onlyKey(cond);
+  if (k === 'all' || k === 'any') {
+    if (!Array.isArray(cond[k]) || !cond[k].length) return null;
+    const ts = cond[k].map(term);
+    return ts.every(Boolean) ? { mode: k, terms: ts } : null;
+  }
+  const one = term(cond);
+  return one ? { mode: 'all', terms: [one] } : null;
+}
+function condWrite(f) {
+  const tt = x => { const b = x.kind === 'has' ? { has: x.v } : { flag: x.v }; return x.not ? { not: b } : b; };
+  if (!f.terms.length) return undefined;
+  if (f.terms.length === 1 && f.mode === 'all') return tt(f.terms[0]);
+  return { [f.mode]: f.terms.map(tt) };
+}
+/* the engine's condition rule (checkCond), for the JSON editor */
+function condErr(cond, c, depth) {
+  if (depth > 16) return 'condition too deep';
+  if (!isObj(cond)) return 'bad condition';
+  const k = onlyKey(cond);
+  if (k === 'flag') return typeof cond.flag === 'string' && ID_RX.test(cond.flag) ? null : 'bad flag in condition';
+  if (k === 'has') return typeof cond.has === 'string' && own(c.evidence, cond.has) ? null : 'unknown evidence ' + cond.has + ' in condition';
+  if (k === 'not') return condErr(cond.not, c, depth + 1);
+  if (k === 'all' || k === 'any') {
+    if (!Array.isArray(cond[k]) || !cond[k].length) return 'bad ' + k + ' condition';
+    for (const x of cond[k]) { const e = condErr(x, c, depth + 1); if (e) return e; }
+    return null;
+  }
+  return 'bad condition';
+}
+function condEditor(c, path) {
+  const cond = pathGet(path);
+  if (cond === undefined) return btn(t('addCond'), 'addcond', { k: enc(path) });
+  const f = condForm(cond), k = enc(path);
+  let h = '<div class="aceb-item" data-f="cond"><b>' + esc(t('cond')) + '</b> ';
+  if (!f) {
+    h += '<div class="aceb-note">' + esc(t('condJson')) + '</div><textarea class="aceb-in" rows="3" ' + attrs({ bind: 'condjson', k, f: 'condjson' }) + '>' +
+      esc(JSON.stringify(cond)) + '</textarea>';
+  } else {
+    h += ['all', 'any'].map(m => chip(esc(t(m === 'all' ? 'condAll' : 'condAny')), { act: 'cond', k, op: 'mode', v: m }, f.mode === m)).join('');
+    f.terms.forEach((x, i) => {
+      h += '<div data-term="' + i + '">' + chip(esc(t('condNot')), { act: 'cond', k, op: 'not', i }, x.not) +
+        chip(esc(t('condHas')), { act: 'cond', k, op: 'kind', i, v: 'has' }, x.kind === 'has') +
+        chip(esc(t('condFlag')), { act: 'cond', k, op: 'kind', i, v: 'flag' }, x.kind === 'flag') + ' ' +
+        (x.kind === 'has' ? '<div class="aceb-chips" data-f="has">' + Object.keys(c.evidence).map(e => chip(esc(e), { act: 'cond', k, op: 'val', i, v: e }, x.v === e)).join('') + '</div>'
+          : inp({ bind: 'condflag', path, i, f: 'flag', val: x.v })) + ' ' + btn('\u2715', 'cond', { k, op: 'delterm', i }) + '</div>';
+    });
+    h += btn(t('addTerm'), 'cond', { k, op: 'add' });
+  }
+  return h + ' ' + btn(t('delCond'), 'cond', { k, op: 'remove' }) + '</div>';
+}
+
+/* ---------------------------------------------------------------- tab: locations */
+TABV.locations = () => {
+  const c = curCase(), ids = Object.keys(c.locations);
+  let h = '';
+  for (const id of ids) h += sec('loc-' + id, id + ' \u00b7 ' + (getT(S.lang, c.id, 'locations', id) || ''), () => locBody(c, id), ids.length <= 6);
+  h += sec('newloc', t('addLoc'), () => newRow('loc', t('addLoc'), 'addloc'));
+  h += sec('moves', t('sec_moves'), () => {
+    const mp = CP('moves');
+    return '<div class="aceb-chips" data-f="moves">' + c.moves.map((m, i) => '<span class="aceb-item" style="display:inline-block;margin:2px">' + esc(m) + ' ' +
+      btn(t('up'), 'mv', { k: enc(mp), i, d: -1 }) + btn(t('down'), 'mv', { k: enc(mp), i, d: 1 }) + btn('\u2715', 'del', { k: enc(mp.concat([i])) }) + '</span>').join('') + '</div>' +
+      row(t('addMove'), toggleChips('addmove', mp, ids.filter(x => !c.moves.includes(x)).map(v => ({ v })), [], 'push'));
+  });
+  h += sec('exit', t('sec_exit'), () => exitBody(c));
+  return h;
+};
+function optLine(c, path, field) {
+  const o = pathGet(path);
+  if (!isObj(o)) return '';
+  if (typeof o[field] !== 'string') return row(t('idle'), btn(t('addIdle'), 'addline', { k: enc(path), v: field }));
+  return '<div data-f="idle">' + txt('idle', 'lines', o[field], null, true) + btn('\u2715', 'delline', { k: enc(path), v: field }) + '</div>';
+}
+function locBody(c, id) {
+  const L = c.locations[id], lp = CP('locations', id);
+  let h = txt('name', 'locations', id);
+  h += row(t('bg'), setChips('bg', lp.concat(['bg']), artIds('bg').filter(a => a.indexOf('court_') !== 0).map(v => ({ v,
+    label: img(artUrl(v), 75, 50) + esc(v), cls: 'aceb-img' })), L.bg));
+  h += row(t('uploadBg'), fileInput('bg', { target: freeId('bg_' + id), loc: id, f: 'upload' }, false, false, 'image/*'));
+  h += optLine(c, lp, 'idle');
+  h += row(t('enter'), setChips('enter', lp.concat(['enter']), scriptOpts(c, true), L.enter));
+  /* people */
+  h += '<div class="aceb-sub">' + esc(t('people')) + '</div>';
+  const people = Array.isArray(L.people) ? L.people : [];
+  people.forEach((p, i) => {
+    const pp = lp.concat(['people', i]), ch = c.chars[p.who] || {};
+    h += '<div class="aceb-item" data-who="' + esc(p.who) + '"><b>' + esc(charName(c, p.who)) + '</b> ' +
+      btn(t('up'), 'mv', { k: enc(lp.concat(['people'])), i, d: -1 }) + btn(t('down'), 'mv', { k: enc(lp.concat(['people'])), i, d: 1 }) +
+      btn('\u2715', 'del', { k: enc(pp) }, 'delperson-' + id + '-' + p.who) +
+      row(t('expr'), setChips('x', pp.concat(['x']), (ch.x || []).map(v => ({ v })), p.x)) + optLine(c, pp, 'idle');
+    h += '<div class="aceb-sub">' + esc(t('topics')) + '</div>';
+    (Array.isArray(p.topics) ? p.topics : []).forEach((tp, j) => {
+      const tpp = pp.concat(['topics', j]);
+      h += '<div class="aceb-item" data-topic="' + esc(tp.id) + '"><b>' + esc(tp.id) + '</b> ' +
+        btn(t('up'), 'mv', { k: enc(pp.concat(['topics'])), i: j, d: -1 }) + btn(t('down'), 'mv', { k: enc(pp.concat(['topics'])), i: j, d: 1 }) +
+        btn('\u2715', 'del', { k: enc(tpp) }) + txt('label', 'topics', id + '.' + tp.id) +
+        row(t('script'), setChips('script', tpp.concat(['script']), scriptOpts(c), tp.script)) + condEditor(c, tpp.concat(['if'])) + '</div>';
+    });
+    h += newRow('topic-' + id + '-' + p.who, t('addTopic'), 'addtopic', { loc: id, i });
+    h += '<div class="aceb-sub">' + esc(t('present')) + '</div>';
+    const pres = isObj(p.present) ? p.present : {};
+    for (const ev of Object.keys(pres)) {
+      h += '<div class="aceb-item" data-ev="' + esc(ev) + '"><b>' + esc(ev) + '</b> ' + btn('\u2715', 'del', { k: enc(pp.concat(['present', ev])) }) +
+        row(t('script'), setChips('script', pp.concat(['present', ev]), scriptOpts(c), pres[ev])) + '</div>';
+    }
+    h += row(t('addPresent'), toggleChips('addpresent', pp, Object.keys(c.evidence).filter(e => !own(pres, e)).map(v => ({ v })), [], 'addpresent'));
+    h += row(t('presentDefault'), setChips('presentDefault', pp.concat(['presentDefault']), scriptOpts(c), p.presentDefault));
+    h += '</div>';
+  });
+  const here = people.map(p => p.who);
+  h += row(t('addPerson'), toggleChips('addperson', lp, charsWithPortrait(c).filter(w => !here.includes(w)).map(v => ({ v })), [], 'addperson'));
+  /* hotspots */
+  h += '<div class="aceb-sub">' + esc(t('hotspots')) + '</div><div class="aceb-note">' + esc(t('hotNote')) + '</div>';
+  h += '<canvas class="aceb-hotcv" width="600" height="400" data-loc="' + esc(id) + '"></canvas>';
+  const bgSpots = (artOf(L.bg) || {}).spots || {};
+  const hots = Array.isArray(L.hotspots) ? L.hotspots : [];
+  hots.forEach((hs, i) => {
+    const hp = lp.concat(['hotspots', i]);
+    h += '<div class="aceb-item" data-hot="' + esc(hs.id) + '"><b>' + esc(hs.id) + '</b> ' +
+      chip(esc(t('draw')), { act: 'selhot', loc: id, v: hs.id }, selHot(id, hots) === hs.id) +
+      btn('\u2715', 'del', { k: enc(hp) }) +
+      row(t('script'), setChips('script', hp.concat(['script']), scriptOpts(c), hs.script)) +
+      row(t('spot'), '<div class="aceb-chips" data-f="spot">' + Object.keys(bgSpots).sort().map(s => chip(esc(s), { act: 'hotspot', k: enc(hp), v: s }, hs.spot === s)).join('') + '</div>') +
+      (Array.isArray(hs.rect) ? row(t('rect'), '<span data-f="rect">' + hs.rect.join(', ') + '</span>') : '') + '</div>';
+  });
+  h += newRow('hot-' + id, t('addHot'), 'addhot', { loc: id });
+  h += '<div>' + btn(t('delLoc'), 'delloc', { v: id }, 'delloc-' + id) + '</div>';
+  return h;
+}
+function selHot(loc, hots) {
+  if (hots.some(h => h.id === S.selHot[loc])) return S.selHot[loc];
+  return hots.length ? hots[hots.length - 1].id : null;
+}
+/* has-only exit conditions are edited as evidence chips */
+function exitEvList(x) {
+  if (!isObj(x)) return [];
+  const k = onlyKey(x);
+  if (k === 'has' && typeof x.has === 'string') return [x.has];
+  if (k === 'all' && Array.isArray(x.all) && x.all.every(y => isObj(y) && onlyKey(y) === 'has')) return x.all.map(y => y.has);
+  return null;
+}
+function exitBody(c) {
+  if (!isObj(c.exit)) return btn(t('addExit'), 'addexit');
+  const x = c.exit, ep = CP('exit'), evs = exitEvList(x.if);
+  let h = evs ? row(t('exitEv'), toggleChips('exitev', ep.concat(['if']), Object.keys(c.evidence).map(v => ({ v })), evs, 'exitev'))
+    : condEditor(c, ep.concat(['if']));
+  if (typeof x.label === 'string') h += txt('label', 'labels', x.label);
+  h += row(t('script'), setChips('script', ep.concat(['script']), scriptOpts(c), x.script));
+  h += row(t('hint'), setChips('hint', ep.concat(['hint']), scriptOpts(c, true), x.hint));
+  return h + '<div>' + btn(t('delExit'), 'del', { k: enc(ep) }, 'delexit') + '</div>';
+}
+
+/* ---------------------------------------------------------------- tab: scripts */
+TABV.scripts = () => {
+  const c = curCase(), ids = Object.keys(c.scripts);
+  let h = '';
+  for (const id of ids) h += sec('scr-' + id, id + ' (' + (Array.isArray(c.scripts[id]) ? c.scripts[id].length : 0) + ')', () => scriptBody(c, id), ids.length <= 8);
+  return h + sec('newscr', t('addScr'), () => newRow('scr', t('addScr'), 'addscr'));
+};
+function scriptBody(c, id) {
+  const steps = Array.isArray(c.scripts[id]) ? c.scripts[id] : [];
+  let h = '';
+  steps.forEach((s, i) => { h += stepRow(c, id, s, i); });
+  return h + btn(t('addStep'), 'addstep', { scr: id }) + ' ' + btn(t('delScr'), 'del', { k: enc(CP('scripts', id)) }, 'delscr-' + id);
+}
+function stepRow(c, sid, s, i) {
+  const sp = CP('scripts', sid, i), type = stepType(s), lp = CP('scripts', sid);
+  let h = '<div class="aceb-step" data-step="' + i + '"><span class="aceb-n">' + (i + 1) + '</span>' +
+    '<div class="aceb-chips" data-f="type">' + STEP_TYPES.map(ty => chip(ty, { act: 'steptype', k: enc(sp), v: ty }, ty === type)).join('') + '</div>';
+  if (!isObj(s) || !type) {
+    h += '<div class="aceb-note">' + esc(JSON.stringify(s)) + '</div>';
+  } else {
+    const chOpts = withNarr => (withNarr ? [{ v: null, label: esc(t(type === 'say' ? 'narrator' : 'none')) }] : []);
+    switch (type) {
+      case 'say': {
+        h += row(t('speaker'), setChips('say', sp, chOpts(true).concat(Object.keys(c.chars).map(v => ({ v, label: esc(charName(c, v)) }))), s.say, 'setsay'));
+        const xs = s.say && c.chars[s.say] && Array.isArray(c.chars[s.say].x) ? c.chars[s.say].x : [];
+        if (xs.length) h += row(t('expr'), setChips('x', sp.concat(['x']), [{ v: undefined, label: '&middot;' }].concat(xs.map(v => ({ v }))), s.x));
+        h += row(t('thought'), setChips('think', sp.concat(['think']), [{ v: undefined, label: esc(t('none')) }, { v: true, label: esc(t('thought')) }], s.think));
+        if (typeof s.t === 'string') h += txt('t', 'lines', s.t, null, true, 'textL');
+        break;
+      }
+      case 'show': {
+        h += row(t('speaker'), setChips('show', sp, chOpts(true).concat(charsWithPortrait(c).map(v => ({ v, label: esc(charName(c, v)) }))), s.show, 'setsay'));
+        const xs = s.show && c.chars[s.show] ? c.chars[s.show].x || [] : [];
+        if (xs.length) h += row(t('expr'), setChips('x', sp.concat(['x']), [{ v: undefined, label: '&middot;' }].concat(xs.map(v => ({ v }))), s.x));
+        break;
+      }
+      case 'bg': h += row(t('art'), setChips('bg', sp.concat(['bg']), artIds('bg').map(v => ({ v })), s.bg)); break;
+      case 'get': h += row(t('carryEv'), setChips('get', sp.concat(['get']), Object.keys(c.evidence).map(v => ({ v })), s.get)); break;
+      case 'set': case 'unset':
+        h += row(t('flag'), inp({ bind: 'path', path: sp.concat([type]), kind: 'id', f: 'flag', val: s[type] }) +
+          setChips('flags', sp.concat([type]), allFlags().map(v => ({ v })), s[type]));
+        break;
+      case 'still':
+        h += row(t('art'), setChips('still', sp.concat(['still']), artIds('still').map(v => ({ v })), s.still)) +
+          row(t('shout'), setChips('shout', sp.concat(['shout']), SHOUTS.map(v => ({ v })), s.shout));
+        break;
+      case 'court': h += row('court', setChips('court', sp.concat(['court']), [{ v: true }, { v: false }], s.court)); break;
+      case 'goto': h += row(t('script'), setChips('goto', sp.concat(['goto']), scriptOpts(c), s.goto)); break;
+      case 'investigate': case 'move':
+        h += row(t('tab_locations'), setChips('loc', sp.concat([type]), Object.keys(c.locations).map(v => ({ v })), s[type])); break;
+      case 'ce': h += row('CE', setChips('ce', sp.concat(['ce']), Object.keys(c.ces).map(v => ({ v })), s.ce)); break;
+      case 'demand': h += row(t('prompt'), setChips('demand', sp.concat(['demand']), Object.keys(c.demands).map(v => ({ v })), s.demand)); break;
+      case 'end': h += '<span class="aceb-note">' + esc(t('win')) + '</span>'; break;
+    }
+    h += '<div>' + condEditor(c, sp.concat(['if'])) + '</div>';
+  }
+  return h + '<div>' + btn(t('up'), 'mv', { k: enc(lp), i, d: -1 }) + btn(t('down'), 'mv', { k: enc(lp), i, d: 1 }) +
+    btn(t('dup'), 'dupstep', { k: enc(sp) }) + btn('\u2715', 'del', { k: enc(sp) }) + '</div></div>';
+}
+
+/* ---------------------------------------------------------------- tab: trial */
+TABV.trial = () => {
+  const c = curCase();
+  let h = sec('trial', t('sec_trial'), () => ['start', 'wrong', 'gameover'].map(k => row(t(k), setChips(k, CP(k), scriptOpts(c), c[k]))).join(''));
+  const ces = Object.keys(c.ces), dems = Object.keys(c.demands);
+  for (const id of ces) h += sec('ce-' + id, 'CE ' + id, () => ceBody(c, id), ces.length <= 6);
+  h += sec('newce', t('addCe'), () => newRow('ce', t('addCe'), 'addce'));
+  for (const id of dems) h += sec('dem-' + id, '? ' + id, () => demBody(c, id), dems.length <= 6);
+  return h + sec('newdem', t('addDem'), () => newRow('dem', t('addDem'), 'adddem'));
+};
+function ceBody(c, id) {
+  const ce = c.ces[id], cp = CP('ces', id);
+  let h = typeof ce.title === 'string' ? txt('title', 'ces', ce.title, null, false, 'ceTitle') : '';
+  h += row(t('witness'), setChips('witness', cp.concat(['witness']), charsWithPortrait(c).map(v => ({ v, label: esc(charName(c, v)) })), ce.witness));
+  h += row(t('loop'), setChips('loop', cp.concat(['loop']), scriptOpts(c, true), ce.loop));
+  h += row(t('wrong'), setChips('wrong', cp.concat(['wrong']), scriptOpts(c, true), ce.wrong));
+  h += '<div class="aceb-sub">' + esc(t('statements')) + '</div>';
+  const xs = c.chars[ce.witness] && Array.isArray(c.chars[ce.witness].x) ? c.chars[ce.witness].x : [];
+  const sts = Array.isArray(ce.statements) ? ce.statements : [];
+  sts.forEach((st, i) => {
+    const sp = cp.concat(['statements', i]);
+    h += '<div class="aceb-item" data-st="' + esc(st.id) + '"><b>' + esc(st.id) + '</b> ' +
+      btn(t('up'), 'mv', { k: enc(cp.concat(['statements'])), i, d: -1 }) + btn(t('down'), 'mv', { k: enc(cp.concat(['statements'])), i, d: 1 }) +
+      btn('\u2715', 'del', { k: enc(sp) });
+    if (typeof st.t === 'string') h += txt('t', 'lines', st.t, null, true, 'textL');
+    h += row(t('expr'), setChips('x', sp.concat(['x']), [{ v: undefined, label: '&middot;' }].concat(xs.map(v => ({ v }))), st.x));
+    h += row(t('press'), setChips('press', sp.concat(['press']), scriptOpts(c, true), st.press));
+    const sv = isObj(st.solve) ? st.solve : null;
+    h += row(t('solve'), setChips('solve', sp, [{ v: undefined, label: esc(t('none')) }].concat(Object.keys(c.evidence).map(v => ({ v }))), sv ? sv.ev : undefined, 'setsolve'));
+    if (sv) h += row(t('solveScript'), setChips('solvescript', sp.concat(['solve', 'script']), scriptOpts(c), sv.script));
+    (Array.isArray(st.soft) ? st.soft : []).forEach((sf, j) => {
+      const fp = sp.concat(['soft', j]);
+      h += '<div class="aceb-item" data-soft="' + j + '">' + esc(t('soft')) + ' ' + (j + 1) + ' ' + btn('\u2715', 'del', { k: enc(fp) }) +
+        row(t('carryEv'), setChips('ev', fp.concat(['ev']), Object.keys(c.evidence).map(v => ({ v })), sf.ev)) +
+        row(t('script'), setChips('script', fp.concat(['script']), scriptOpts(c), sf.script)) + '</div>';
+    });
+    h += btn(t('addSoft'), 'addsoft', { k: enc(sp) });
+    if (i > 0) h += condEditor(c, sp.concat(['if']));
+    h += '</div>';
+  });
+  if (sts.length < 8) h += btn(t('addSt'), 'addst', { ce: id });
+  return h + '<div>' + btn(t('delCe'), 'del', { k: enc(cp) }, 'delce-' + id) + '</div>';
+}
+function demBody(c, id) {
+  const d = c.demands[id], dp = CP('demands', id);
+  let h = typeof d.prompt === 'string' ? txt('prompt', 'demands', d.prompt, null, true) : '';
+  h += row(t('answer'), toggleChips('answer', dp.concat(['answer']), Object.keys(c.evidence).map(v => ({ v })), d.answer));
+  h += row(t('script'), setChips('script', dp.concat(['script']), scriptOpts(c), d.script));
+  h += row(t('wrong'), setChips('wrong', dp.concat(['wrong']), scriptOpts(c, true), d.wrong));
+  return h + '<div>' + btn(t('delCe'), 'del', { k: enc(dp) }, 'deldem-' + id) + '</div>';
+}
+/* ---------------------------------------------------------------- tab: images and the converter */
+TABV.images = () => {
+  const items = P().art.items, ids = Object.keys(items).sort();
+  let h = sec('conv', t('sec_conv'), convBody);
+  h += '<div class="aceb-sub">' + esc(t('projectImages')) + '</div>';
+  if (!ids.length) h += '<div class="aceb-note">' + esc(t('noneYet')) + '</div>';
+  for (const id of ids) h += sec('img-' + id, id + ' (' + items[id].w + 'x' + items[id].h + ')', () => imgBody(id), ids.length <= 10);
+  return h + sec('catalog', t('sec_catalog'), catalogBody);
+};
+function range(o, v, min, max) {
+  return '<input type="range" ' + attrs({ cv: o, f: o }) + ' min="' + min + '" max="' + max + '" value="' + v + '"> <span data-cvv="' + o + '">' + v + '</span>';
+}
+function convBody() {
+  const cv = S.conv;
+  let h = '<div class="aceb-note">' + esc(t('limits')) + '</div>' + row(t('upload'), fileInput('free', { f: 'upload' }, false, false, 'image/*'));
+  if (!cv) return h;
+  const opt = (o, list, labels) => '<div class="aceb-chips" data-f="' + o + '">' + list.map((v, i) =>
+    chip(esc(t(labels[i])), { act: 'cv', o, v: String(v) }, cv[o] === v, o === 'kind' && cv.lock && cv.kind !== v ? 'aceb-off' : '')).join('') + '</div>';
+  h += '<div id="aceb-conv">' + row(t('imageId'), cv.lock ? '<b data-f="target">' + esc(cv.target) + '</b>' : inp({ bind: 'conv', f: 'target', val: cv.target }));
+  h += row(t('kind'), opt('kind', Object.keys(KINDS), Object.keys(KINDS).map(k => 'kind_' + k)));
+  h += row(t('fit'), opt('fit', ['cover', 'contain'], ['fit_cover', 'fit_contain']));
+  h += row(t('bright'), range('bright', cv.bright, -50, 50)) + row(t('contrast'), range('contrast', cv.contrast, -50, 50));
+  h += row(t('dither'), opt('dither', [false, true], ['dither_none', 'dither_bayer']));
+  if (cv.kind === 'portrait' || cv.kind === 'icon') {
+    h += row(t('removeBg'), chip(esc(t('removeBg')), { act: 'cv', o: 'removeBg', v: 'toggle' }, cv.removeBg)) + row(t('tol'), range('tol', cv.tol, 0, 64)) +
+      row(t('outline'), chip(esc(t('outline')), { act: 'cv', o: 'outline', v: 'toggle' }, cv.outline));
+  }
+  h += '<div><div class="aceb-note">' + esc(t('original')) + ' / ' + esc(t('result')) + ' (x4)</div>' +
+    '<canvas id="aceb-conv-orig" class="aceb-cv"></canvas><canvas id="aceb-conv-res" class="aceb-cv"></canvas></div>';
+  return h + btn(t('save'), 'cvsave', {}, null, 'aceb-main', 'aceb-cvsave') + ' ' + btn(t('cancel'), 'cvcancel') + '</div>';
+}
+function catalogBody() {
+  let h = '';
+  for (const kind of ['bg', 'portrait', 'icon', 'still']) {
+    const k = kind === 'icon' ? 2 : kind === 'portrait' ? 1 : 0.5;
+    h += '<div class="aceb-sub">' + esc(t('kind_' + kind)) + '</div>' + Object.keys(CAT.art).sort().filter(id => CAT.art[id].kind === kind)
+      .map(id => '<div class="aceb-grid">' + img(CAT.art[id].png, CAT.art[id].w * k, CAT.art[id].h * k) + esc(id) + '</div>').join('');
+  }
+  return h;
+}
+function artRefs(id) {
+  const out = [];
+  P().pack.cases.forEach(c => {
+    if (!isObj(c)) return;
+    for (const ch of Object.keys(c.chars || {})) for (const x of (c.chars[ch].x || [])) if ('p_' + ch + '_' + x === id) out.push(c.id + ' ' + ch + ' ' + x);
+    for (const e of Object.keys(c.evidence || {})) if (c.evidence[e].icon === id) out.push(c.id + ' ' + e);
+    for (const l of Object.keys(c.locations || {})) if (c.locations[l].bg === id) out.push(c.id + ' ' + l);
+    for (const s of Object.keys(c.scripts || {})) (c.scripts[s] || []).forEach((st, i) => {
+      if (isObj(st) && (st.bg === id || st.still === id)) out.push(c.id + ' ' + s + ' ' + (i + 1));
+    });
+  });
+  return out;
+}
+function imgBody(id) {
+  const it = P().art.items[id], refs = artRefs(id);
+  return thumb(id, it.kind === 'icon' ? 4 : 2) + row(t('kind'), esc(t('kind_' + it.kind))) +
+    row(t('usedBy'), refs.length ? esc(refs.join(', ')) : esc(t('noneYet'))) +
+    '<div class="aceb-new">' + inp({ bind: 'new', new: 'ren-' + id, ph: id, f: 'rename' }) + ' ' + btn(t('rename'), 'renimg', { v: id }) + '</div>' +
+    btn(t('delImg'), 'delimg', { v: id }, 'delimg-' + id);
+}
+function fitData(cv) {
+  const W = KINDS[cv.kind][0], H = KINDS[cv.kind][1];
+  const cn = document.createElement('canvas');
+  cn.width = W; cn.height = H;
+  const x = cn.getContext('2d');
+  if (cv.kind === 'bg' || cv.kind === 'still') { x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); }
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = 'high';
+  const sw = cv.src.width, sh = cv.src.height;
+  const k = cv.fit === 'cover' ? Math.max(W / sw, H / sh) : Math.min(W / sw, H / sh);
+  const dw = sw * k, dh = sh * k;
+  x.drawImage(cv.src, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  return x.getImageData(0, 0, W, H);
+}
+const BAYER = [0, 2, 3, 1];
+/* design 'Image conversion' steps 3-6: grey, brightness/contrast, 16 levels (+ dither), alpha, background removal, outline */
+function convert(cv) {
+  const src = fitData(cv), W = src.width, H = src.height, d = src.data, n = W * H;
+  const G = new Float32Array(n), op = new Uint8Array(n), out = new ImageData(W, H), o = out.data;
+  const transp = cv.kind === 'portrait' || cv.kind === 'icon';
+  const cf = 1 + cv.contrast / 50, bo = cv.bright * 2.55;
+  for (let i = 0; i < n; i++) {
+    const g = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    G[i] = Math.max(0, Math.min(255, (g - 128) * cf + 128 + bo));
+    op[i] = transp ? (d[4 * i + 3] >= 128 ? 1 : 0) : 1;
+  }
+  if (transp && cv.removeBg) {
+    const gone = new Uint8Array(n);
+    for (const c0 of [0, W - 1, (H - 1) * W, n - 1]) {
+      if (!op[c0] || gone[c0]) continue;
+      const gc = G[c0], stack = [c0];
+      while (stack.length) {
+        const i = stack.pop();
+        if (gone[i] || !op[i] || Math.abs(G[i] - gc) > cv.tol) continue;
+        gone[i] = 1;
+        const x = i % W, y = (i - x) / W;
+        if (x > 0) stack.push(i - 1);
+        if (x < W - 1) stack.push(i + 1);
+        if (y > 0) stack.push(i - W);
+        if (y < H - 1) stack.push(i + W);
+      }
+    }
+    for (let i = 0; i < n; i++) if (gone[i]) op[i] = 0;
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    if (!op[i]) continue;
+    let g = G[i];
+    if (cv.dither) g += ((BAYER[(y % 2) * 2 + (x % 2)] + 0.5) / 4 - 0.5) * 17;
+    const v = Math.max(0, Math.min(15, Math.round(g / 17))) * 17;
+    o[4 * i] = o[4 * i + 1] = o[4 * i + 2] = v;
+    o[4 * i + 3] = 255;
+  }
+  if (transp && cv.outline) {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (op[i]) continue;
+      if ((x > 0 && op[i - 1]) || (x < W - 1 && op[i + 1]) || (y > 0 && op[i - W]) || (y < H - 1 && op[i + W])) {
+        o[4 * i] = o[4 * i + 1] = o[4 * i + 2] = 0;
+        o[4 * i + 3] = 255;
+      }
+    }
+  }
+  return { src, out };
+}
+/* exact pixel replication: k x k blocks, never drawImage scaling */
+function replicate(im, k) {
+  const W = im.width, H = im.height, out = new ImageData(W * k, H * k), s = im.data, o = out.data;
+  for (let y = 0; y < H * k; y++) {
+    const sy = (y / k) | 0;
+    for (let x = 0; x < W * k; x++) {
+      const si = 4 * (sy * W + ((x / k) | 0)), oi = 4 * (y * W * k + x);
+      o[oi] = s[si]; o[oi + 1] = s[si + 1]; o[oi + 2] = s[si + 2]; o[oi + 3] = s[si + 3];
+    }
+  }
+  return out;
+}
+function canvasOf(im) {
+  const c = document.createElement('canvas');
+  c.width = im.width; c.height = im.height;
+  c.getContext('2d').putImageData(im, 0, 0);
+  return c;
+}
+function drawInto(el, im, k) {
+  const r = replicate(im, k);
+  el.width = r.width; el.height = r.height;
+  el.getContext('2d').putImageData(r, 0, 0);
+}
+function drawConv() {
+  const a = document.getElementById('aceb-conv-orig'), b = document.getElementById('aceb-conv-res');
+  if (!S.conv || !a || !b) return;
+  const r = convert(S.conv);
+  drawInto(a, r.src, 4);
+  drawInto(b, r.out, 4);
+}
+
+/* decoded base images (ImageData) of art ids: the project's base PNG, or the catalogue @2 sampled */
+const IMG = {};
+function decodeUrl(url) {
+  return createImageBitmap(dataBlob(url), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+}
+/* data: URL -> Blob without the network API */
+function dataBlob(url) {
+  const i = url.indexOf(','), meta = url.slice(5, i), b64 = /;base64$/.test(meta);
+  const raw = b64 ? atob(url.slice(i + 1)) : decodeURIComponent(url.slice(i + 1));
+  const u8 = new Uint8Array(raw.length);
+  for (let j = 0; j < raw.length; j++) u8[j] = raw.charCodeAt(j);
+  return new Blob([u8], { type: meta.replace(/;base64$/, '') || 'application/octet-stream' });
+}
+function bitmapData(bm) {
+  const c = document.createElement('canvas');
+  c.width = bm.width; c.height = bm.height;
+  const x = c.getContext('2d');
+  x.drawImage(bm, 0, 0);
+  return x.getImageData(0, 0, bm.width, bm.height);
+}
+/* base image of a decoded scale-s picture: one pixel per s x s block; uniform = every block one colour */
+function sampleBase(im, w, h, s) {
+  const out = new ImageData(w, h), d = im.data, o = out.data;
+  let uniform = true;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const si = 4 * (y * s * im.width + x * s), oi = 4 * (y * w + x);
+    for (let q = 0; q < 4; q++) o[oi + q] = d[si + q];
+    for (let yy = 0; yy < s && uniform; yy++) for (let xx = 0; xx < s; xx++) {
+      const j = 4 * ((y * s + yy) * im.width + x * s + xx);
+      if (d[j + 3] !== d[si + 3] || (d[si + 3] && (d[j] !== d[si] || d[j + 1] !== d[si + 1] || d[j + 2] !== d[si + 2]))) { uniform = false; break; }
+    }
+  }
+  return { out, uniform };
+}
+async function baseOf(id) {
+  const a = artOf(id);
+  if (!a || !a.png) return null;
+  const own_ = own(P().art.items, id) && P().art.items[id] === a;
+  const key = id + '|' + a.png.length + '|' + a.png.slice(-24);
+  if (IMG[key]) return IMG[key];
+  const im = bitmapData(await decodeUrl(a.png));
+  const base = own_ ? im : sampleBase(im, a.w, a.h, 2).out;
+  IMG[key] = base;
+  return base;
+}
+
+/* hotspot canvases: the background at x4 with every hotspot rectangle */
+function drawHot(cn, temp) {
+  const c = curCase();
+  if (!c) return;
+  const L = c.locations[cn.dataset.loc];
+  if (!L) return;
+  const ctx = cn.getContext('2d');
+  const paint = base => {
+    ctx.clearRect(0, 0, 600, 400);
+    if (base) ctx.putImageData(replicate(base, 4), 0, 0);
+    const spots = (artOf(L.bg) || {}).spots || {};
+    const sel = selHot(cn.dataset.loc, L.hotspots || []);
+    for (const h of (L.hotspots || [])) {
+      const r = Array.isArray(h.rect) ? h.rect : spots[h.spot];
+      if (!Array.isArray(r)) continue;
+      ctx.lineWidth = h.id === sel ? 4 : 2;
+      ctx.strokeStyle = '#f00';
+      ctx.strokeRect(r[0] * 4 + 1, r[1] * 4 + 1, r[2] * 4 - 2, r[3] * 4 - 2);
+      ctx.fillStyle = '#f00';
+      ctx.font = 'bold 14px Georgia';
+      ctx.fillText(h.id, r[0] * 4 + 5, r[1] * 4 + 16);
+    }
+    if (temp) { ctx.lineWidth = 2; ctx.strokeStyle = '#00f'; ctx.strokeRect(temp[0], temp[1], temp[2], temp[3]); }
+  };
+  const a = artOf(L.bg);
+  if (!a || a.w !== 150 || a.h !== 100) { paint(null); return; }
+  if (cn._base && cn._bg === L.bg) { paint(cn._base); return; }
+  baseOf(L.bg).then(b => { cn._base = b; cn._bg = L.bg; paint(b); }).catch(() => paint(null));
+}
+function postRender() {
+  drawConv();
+  document.querySelectorAll('canvas.aceb-hotcv').forEach(cn => drawHot(cn));
+}
+
+/* ---------------------------------------------------------------- tab: check */
+TABV.check = () => sec('check', t('sec_check'), () => {
+  const pr = S.probs = runChecks();
+  const ne = pr.filter(p => p.lvl === 'err').length, nw = pr.length - ne;
+  let h = '<div id="aceb-problems" ' + attrs({ n: pr.length, err: ne }) + '><b>' + ne + ' ' + esc(t('errors')) + ', ' + nw + ' ' + esc(t('warnings')) + '</b>';
+  if (!pr.length) h += '<div class="aceb-msg aceb-ok">' + esc(t('noProblems')) + '</div>';
+  h += pr.map(p => '<div class="aceb-prob aceb-' + p.lvl + '" ' + attrs({ act: 'goto', tab: p.tab, sec: p.sec, ci: p.ci }) + '>' + esc(p.msg) + '</div>').join('') + '</div>';
+  return h + '<div style="margin-top:10px">' + btn(t('runCheck'), 'check') + ' ' +
+    btn(t('exportPack'), 'export', {}, null, 'aceb-main' + (ne ? ' aceb-off' : ''), 'aceb-export') + '</div><div class="aceb-note">' + esc(t('exportNote')) + '</div>';
+});
+
+/* ---------------------------------------------------------------- tab: data */
+TABV.data = () => sec('data', t('sec_data'), () => btn(t('exportJson'), 'expjson', {}, null, 'aceb-main', 'aceb-expjson') +
+    row(t('importJson'), fileInput('json', { f: 'importjson' }, false, false, '.json,application/json')) + pendingBox('json')) +
+  sec('import', t('sec_import'), () => row(t('impFiles'), fileInput('packfiles', { f: 'files' }, true)) +
+    row(t('impDir'), fileInput('packfiles', { f: 'dir' }, true, true)) + row(t('impZip'), fileInput('zip', { f: 'zip' }, false, false, '.zip')) + pendingBox('pack')) +
+  sec('newproj', t('newProject'), () => '<div class="aceb-note">' + esc(t('newProjectNote')) + '</div>' + btn(t('newProject'), 'newproj', {}, 'newproj'));
+function pendingBox(kind) {
+  const p = S.pending;
+  if (!p || p.kind !== kind) return '';
+  return '<div class="aceb-item" id="aceb-pending">' + esc(t('impReady', { what: p.what })) + (p.warns.length ? '<br>' + p.warns.map(esc).join('<br>') : '') +
+    '<br>' + btn(t('impApply'), 'impok', {}, 'impok', null, 'aceb-impok') + ' ' + btn(t('impCancel'), 'impcancel') + '</div>';
+}
+/* ---------------------------------------------------------------- new items */
+function newCase(id) {
+  const k = [newKey(), newKey(), newKey()];
+  for (const key of k) seedT(id, 'lines', key);
+  return { id, chars: {}, evidence: {}, locations: {}, moves: [], ces: {}, demands: {},
+    start: 'start', wrong: 'wrong', gameover: 'gameover',
+    scripts: { start: [{ say: null, t: k[0] }, { end: 'win' }], wrong: [{ say: null, t: k[1] }],
+      gameover: [{ say: null, t: k[2] }, { still: 'st_verdict', shout: 'guilty' }] } };
+}
+function defStep(c, ty) {
+  const first = o => Object.keys(o || {})[0] || '';
+  switch (ty) {
+    case 'say': { const k = newKey(); seedT(c.id, 'lines', k); return { say: null, t: k }; }
+    case 'show': return { show: null };
+    case 'bg': return { bg: 'court_judge' };
+    case 'get': return { get: first(c.evidence) };
+    case 'set': case 'unset': return { [ty]: allFlags()[0] || 'flag' };
+    case 'still': return { still: 'st_ace', shout: 'ace' };
+    case 'court': return { court: true };
+    case 'goto': return { goto: first(c.scripts) };
+    case 'investigate': case 'move': return { [ty]: first(c.locations) };
+    case 'ce': return { ce: first(c.ces) };
+    case 'demand': return { demand: first(c.demands) };
+    default: return { end: 'win' };
+  }
+}
+function badId(id) { msg('err', t('badId', { id })); return false; }
+
+/* text keys a case references ('map|key'), the registry's neededKeys plus every char */
+function refKeys(c) {
+  const s = new Set();
+  if (!isObj(c)) return s;
+  const add = (m, k) => { if (typeof k === 'string') s.add(m + '|' + k); };
+  const arr = x => (Array.isArray(x) ? x : []);
+  for (const k of Object.keys(isObj(c.evidence) ? c.evidence : {})) add('evidence', k);
+  for (const k of Object.keys(isObj(c.chars) ? c.chars : {})) add('chars', k);
+  for (const [k, L] of Object.entries(isObj(c.locations) ? c.locations : {})) {
+    add('locations', k);
+    if (!isObj(L)) continue;
+    add('lines', L.idle);
+    for (const p of arr(L.people)) {
+      if (!isObj(p)) continue;
+      add('chars', p.who); add('lines', p.idle);
+      for (const tp of arr(p.topics)) if (isObj(tp)) add('topics', k + '.' + tp.id);
+    }
+  }
+  for (const ce of Object.values(isObj(c.ces) ? c.ces : {})) {
+    if (!isObj(ce)) continue;
+    add('ces', ce.title); add('chars', ce.witness);
+    for (const st of arr(ce.statements)) if (isObj(st)) add('lines', st.t);
+  }
+  for (const d of Object.values(isObj(c.demands) ? c.demands : {})) if (isObj(d)) add('demands', d.prompt);
+  if (isObj(c.exit)) add('labels', c.exit.label);
+  for (const steps of Object.values(isObj(c.scripts) ? c.scripts : {})) {
+    for (const st of arr(steps)) if (isObj(st) && own(st, 'say')) { if (st.say !== null) add('chars', st.say); add('lines', st.t); }
+  }
+  return s;
+}
+/* removes the texts of keys an action left unreferenced */
+function prune(cid, r0, r1) {
+  for (const k of r0) {
+    if (r1.has(k)) continue;
+    const i = k.indexOf('|'), m = k.slice(0, i), key = k.slice(i + 1);
+    for (const l of Object.keys(P().texts)) {
+      const ct = caseText(l, cid, false);
+      if (ct && isObj(ct[m])) delete ct[m][key];
+    }
+  }
+}
+
+/* ---------------------------------------------------------------- actions */
+const ACT = {};
+const val = el => {
+  const d = el.dataset;
+  switch (d.t) { case 'n': return null; case 'u': return undefined; case 'b': return d.v === 'true'; case 'i': return +d.v; default: return d.v; }
+};
+ACT.tab = el => { S.tab = el.dataset.v; lsSet('tab', S.tab); S.top = true; };
+ACT.sec = el => { S.open[el.dataset.v] = el.dataset.open !== '1'; lsSet('open', JSON.stringify(S.open)); return 'nosave'; };
+ACT.lang = el => { S.lang = el.dataset.v; lsSet('lang', S.lang); return 'nosave'; };
+ACT.case = el => { S.ci = +el.dataset.v; return 'nosave'; };
+ACT.set = el => { pathSet(dec(el.dataset.k), val(el)); };
+ACT.toggle = el => {
+  const path = dec(el.dataset.k), a = Array.isArray(pathGet(path)) ? pathGet(path) : [], v = el.dataset.v, i = a.indexOf(v);
+  if (i >= 0) a.splice(i, 1); else a.push(v);
+  pathSet(path, a);
+};
+ACT.togglex = el => {
+  ACT.toggle(el);
+  const path = dec(el.dataset.k), who = path[path.length - 2], order = CAT.chars[who] ? CAT.chars[who].x : [];
+  pathGet(path).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+};
+ACT.push = el => {
+  const path = dec(el.dataset.k), a = Array.isArray(pathGet(path)) ? pathGet(path) : [];
+  if (!a.includes(el.dataset.v)) a.push(el.dataset.v);
+  pathSet(path, a);
+};
+ACT.del = el => { pathSet(dec(el.dataset.k), undefined); };
+ACT.mv = el => {
+  const a = pathGet(dec(el.dataset.k)), i = +el.dataset.i, j = i + (+el.dataset.d);
+  if (!Array.isArray(a) || j < 0 || j >= a.length) return false;
+  const x = a[i]; a[i] = a[j]; a[j] = x;
+  if (el.dataset.k === enc(['pack', 'cases'])) { if (S.ci === i) S.ci = j; else if (S.ci === j) S.ci = i; }
+};
+ACT.goto = el => {
+  const d = el.dataset;
+  if (d.ci !== undefined && d.ci !== '') S.ci = +d.ci;
+  if (d.tab) S.tab = d.tab;
+  if (d.sec) { S.open[d.sec] = true; S.scrollTo = d.sec; }
+  return 'nosave';
+};
+/* pack and cases */
+ACT.addcase = () => {
+  const id = newVal('case');
+  if (!ID_RX.test(id) || P().pack.cases.some(c => c.id === id)) return badId(id);
+  P().pack.cases.push(newCase(id));
+  S.ci = P().pack.cases.length - 1;
+  for (const l of LANGS) setT(l, id, null, 'title', null, getT(l, id, null, 'title'));
+};
+ACT.dupcase = el => {
+  const i = +el.dataset.i, c = P().pack.cases[i];
+  let n = 2, id;
+  do { id = c.id + '_' + n++; } while (P().pack.cases.some(x => x.id === id));
+  const cp = deep(c);
+  cp.id = id;
+  P().pack.cases.splice(i + 1, 0, cp);
+  for (const l of Object.keys(P().texts)) { const ct = caseText(l, c.id, false); if (ct) langText(l).cases[id] = deep(ct); }
+  S.ci = i + 1;
+};
+ACT.delcase = el => {
+  const i = +el.dataset.i, c = P().pack.cases[i];
+  P().pack.cases.splice(i, 1);
+  for (const l of Object.keys(P().texts)) { const T = P().texts[l]; if (isObj(T) && isObj(T.cases)) delete T.cases[c.id]; }
+  if (Array.isArray(P().pack.stories)) for (const s of P().pack.stories) if (Array.isArray(s.episodes)) s.episodes = s.episodes.filter(e => e !== c.id);
+  if (S.ci >= P().pack.cases.length) S.ci = Math.max(0, P().pack.cases.length - 1);
+};
+ACT.addstory = () => {
+  const id = newVal('story'), st = Array.isArray(P().pack.stories) ? P().pack.stories : [];
+  if (!ID_RX.test(id) || st.some(s => s.id === id) || st.length >= MAX_STORIES) return badId(id);
+  st.push({ id, order: st.length + 1, episodes: [] });
+  P().pack.stories = st;
+  for (const l of LANGS) { const T = langText(l); if (!isObj(T.stories)) T.stories = {}; T.stories[id] = { title: '', blurb: '' }; }
+};
+ACT.delstory = el => {
+  const st = P().pack.stories, s = st[+el.dataset.i];
+  st.splice(+el.dataset.i, 1);
+  if (!st.length) delete P().pack.stories;
+  for (const l of Object.keys(P().texts)) {
+    const T = P().texts[l];
+    if (isObj(T) && isObj(T.stories)) { delete T.stories[s.id]; if (!Object.keys(T.stories).length) delete T.stories; }
+  }
+};
+ACT.carry = el => {
+  const c = curCase(), path = dec(el.dataset.k), kind = path[path.length - 1];
+  const cr = isObj(c.carry) ? c.carry : (c.carry = {});
+  const a = Array.isArray(cr[kind]) ? cr[kind] : (cr[kind] = []), v = el.dataset.v, i = a.indexOf(v);
+  if (i >= 0) a.splice(i, 1); else a.push(v);
+  if (!a.length) delete cr[kind];
+  if (!Object.keys(cr).length) delete c.carry;
+};
+/* characters */
+ACT.addcast = el => {
+  const c = curCase(), id = el.dataset.v, cc = CAT.chars[id];
+  if (own(c.chars, id)) return false;
+  c.chars[id] = { seat: cc.seat, x: cc.x.slice() };
+  seedT(c.id, 'chars', id, null, cc.names);
+};
+ACT.addchar = () => {
+  const c = curCase(), id = newVal('char');
+  if (!ID_RX.test(id) || own(CAT.chars, id) || own(c.chars, id)) return badId(id);
+  c.chars[id] = {};
+  seedT(c.id, 'chars', id);
+  S.open['char-' + id] = true;
+};
+ACT.delchar = el => { delete curCase().chars[el.dataset.v]; };
+ACT.addexpr = el => {
+  const c = curCase(), who = el.dataset.who, id = newVal('expr-' + who), ch = c.chars[who];
+  const x = Array.isArray(ch.x) ? ch.x : (ch.x = []);
+  if (!ID_RX.test(id) || x.includes(id)) return badId(id);
+  if (x.length >= MAX_EXPR) { msg('err', t('maxExpr')); return false; }
+  x.push(id);
+};
+ACT.pick = el => { S.pick = S.pick === el.dataset.v ? null : el.dataset.v; return 'nosave'; };
+ACT.copylook = async el => {
+  const target = el.dataset.target, base = await baseOf(el.dataset.v);
+  if (!base) return false;
+  P().art.items[target] = { kind: 'portrait', w: base.width, h: base.height, png: canvasOf(base).toDataURL('image/png') };
+  S.pick = null;
+  msg('ok', t('imgSaved', { id: target }));
+};
+/* evidence and locations */
+ACT.addev = () => {
+  const c = curCase(), id = newVal('ev');
+  if (!ID_RX.test(id) || own(c.evidence, id) || Object.keys(c.evidence).length >= MAX_EV) return badId(id);
+  c.evidence[id] = {};
+  for (const l of LANGS) setT(l, c.id, 'evidence', id, 'name', getT(l, c.id, 'evidence', id, 'name'));
+  S.open['ev-' + id] = true;
+};
+ACT.addloc = () => {
+  const c = curCase(), id = newVal('loc');
+  if (!ID_RX.test(id) || own(c.locations, id)) return badId(id);
+  c.locations[id] = {};
+  if (Array.isArray(c.moves) && !c.moves.includes(id)) c.moves.push(id);
+  seedT(c.id, 'locations', id);
+  S.open['loc-' + id] = true;
+};
+ACT.delloc = el => {
+  const c = curCase(), id = el.dataset.v;
+  delete c.locations[id];
+  if (Array.isArray(c.moves)) c.moves = c.moves.filter(m => m !== id);
+};
+ACT.addline = el => { const o = pathGet(dec(el.dataset.k)), k = newKey(); o[el.dataset.v] = k; seedT(curCase().id, 'lines', k); };
+ACT.delline = el => { delete pathGet(dec(el.dataset.k))[el.dataset.v]; };
+ACT.addperson = el => {
+  const c = curCase(), L = pathGet(dec(el.dataset.k)), who = el.dataset.v;
+  if (!Array.isArray(L.people)) L.people = [];
+  L.people.push({ who, x: c.chars[who].x[0], presentDefault: c.wrong });
+  seedT(c.id, 'chars', who);
+};
+ACT.addtopic = el => {
+  const c = curCase(), loc = el.dataset.loc, L = c.locations[loc], p = L.people[+el.dataset.i], id = newVal(el.dataset.new);
+  if (!ID_RX.test(id) || L.people.some(q => (q.topics || []).some(x => x.id === id))) return badId(id);
+  if (!Array.isArray(p.topics)) p.topics = [];
+  p.topics.push({ id, script: c.wrong });
+  seedT(c.id, 'topics', loc + '.' + id);
+};
+ACT.addpresent = el => {
+  const c = curCase(), p = pathGet(dec(el.dataset.k));
+  if (!isObj(p.present)) p.present = {};
+  p.present[el.dataset.v] = p.presentDefault || c.wrong;
+};
+ACT.addhot = el => {
+  const c = curCase(), loc = el.dataset.loc, L = c.locations[loc], id = newVal(el.dataset.new);
+  if (!Array.isArray(L.hotspots)) L.hotspots = [];
+  if (!ID_RX.test(id) || L.hotspots.some(h => h.id === id)) return badId(id);
+  L.hotspots.push({ id, script: c.wrong, rect: [10, 10, 20, 20] });
+  S.selHot[loc] = id;
+};
+ACT.selhot = el => { S.selHot[el.dataset.loc] = el.dataset.v; return 'nosave'; };
+ACT.hotspot = el => { const h = pathGet(dec(el.dataset.k)); h.spot = el.dataset.v; delete h.rect; };
+ACT.exitev = el => {
+  const c = curCase(), evs = exitEvList(c.exit.if) || [], v = el.dataset.v, i = evs.indexOf(v);
+  if (i >= 0) evs.splice(i, 1); else evs.push(v);
+  c.exit.if = evs.length === 1 ? { has: evs[0] } : { all: evs.map(e => ({ has: e })) };
+};
+ACT.addexit = () => {
+  const c = curCase(), evs = Object.keys(c.evidence);
+  if (!evs.length) { msg('err', t('exitNeedsEv')); return false; }
+  const label = newKey();
+  c.exit = { if: { has: evs[0] }, label, script: c.wrong };
+  seedT(c.id, 'labels', label);
+};
+/* scripts */
+ACT.addscr = () => {
+  const c = curCase(), id = newVal('scr');
+  if (!ID_RX.test(id) || own(c.scripts, id)) return badId(id);
+  const k = newKey();
+  c.scripts[id] = [{ say: null, t: k }];
+  seedT(c.id, 'lines', k);
+  S.open['scr-' + id] = true;
+};
+ACT.addstep = el => { const c = curCase(), k = newKey(); c.scripts[el.dataset.scr].push({ say: null, t: k }); seedT(c.id, 'lines', k); };
+ACT.steptype = el => {
+  const c = curCase(), path = dec(el.dataset.k), old = pathGet(path), ty = el.dataset.v;
+  if (stepType(old) === ty) return false;
+  const s = defStep(c, ty);
+  if (isObj(old) && own(old, 'if')) s.if = old.if;
+  pathSet(path, s);
+};
+ACT.setsay = el => {
+  const c = curCase(), s = pathGet(dec(el.dataset.k)), ty = stepType(s), v = val(el);
+  s[ty] = v;
+  if (own(s, 'x') && !(v && c.chars[v] && (c.chars[v].x || []).includes(s.x))) delete s.x;
+};
+ACT.dupstep = el => {
+  const c = curCase(), path = dec(el.dataset.k), s = deep(pathGet(path));
+  if (stepType(s) === 'say' && typeof s.t === 'string') {
+    const k = newKey();
+    for (const l of Object.keys(P().texts)) if (caseText(l, c.id, false)) setT(l, c.id, 'lines', k, null, getT(l, c.id, 'lines', s.t));
+    s.t = k;
+  }
+  pathGet(path.slice(0, -1)).splice(path[path.length - 1] + 1, 0, s);
+};
+ACT.addcond = el => {
+  const c = curCase(), ev = Object.keys(c.evidence);
+  pathSet(dec(el.dataset.k), ev.length ? { has: ev[0] } : { flag: allFlags()[0] || 'flag' });
+};
+ACT.cond = el => {
+  const c = curCase(), path = dec(el.dataset.k), d = el.dataset, ev = Object.keys(c.evidence);
+  if (d.op === 'remove') { pathSet(path, undefined); return; }
+  const f = condForm(pathGet(path)), i = +d.i;
+  if (!f) return false;
+  const fresh = () => (ev.length ? { kind: 'has', v: ev[0], not: false } : { kind: 'flag', v: allFlags()[0] || 'flag', not: false });
+  switch (d.op) {
+    case 'mode': f.mode = d.v; break;
+    case 'not': f.terms[i].not = !f.terms[i].not; break;
+    case 'kind': f.terms[i].kind = d.v; f.terms[i].v = d.v === 'has' ? (ev[0] || '') : (allFlags()[0] || 'flag'); break;
+    case 'val': f.terms[i].v = d.v; break;
+    case 'delterm': f.terms.splice(i, 1); break;
+    case 'add': f.terms.push(fresh()); break;
+  }
+  pathSet(path, condWrite(f));
+};
+/* trial */
+ACT.addce = () => {
+  const c = curCase(), id = newVal('ce');
+  if (!ID_RX.test(id) || own(c.ces, id)) return badId(id);
+  const k = [newKey(), newKey(), newKey()], wits = charsWithPortrait(c);
+  c.ces[id] = { title: k[0], witness: wits.find(w => c.chars[w].seat === 'witness') || wits[0] || '',
+    statements: [{ id: 's1', t: k[1] }, { id: 's2', t: k[2] }] };
+  seedT(c.id, 'ces', k[0]); seedT(c.id, 'lines', k[1]); seedT(c.id, 'lines', k[2]);
+  S.open['ce-' + id] = true;
+};
+ACT.addst = el => {
+  const c = curCase(), ce = c.ces[el.dataset.ce];
+  if (!Array.isArray(ce.statements)) ce.statements = [];
+  let n = 1;
+  while (ce.statements.some(s => s.id === 's' + n)) n++;
+  const k = newKey();
+  ce.statements.push({ id: 's' + n, t: k });
+  seedT(c.id, 'lines', k);
+};
+ACT.setsolve = el => {
+  const c = curCase(), st = pathGet(dec(el.dataset.k)), v = val(el);
+  if (v === undefined) delete st.solve;
+  else st.solve = { ev: v, script: isObj(st.solve) && st.solve.script ? st.solve.script : c.wrong };
+};
+ACT.addsoft = el => {
+  const c = curCase(), st = pathGet(dec(el.dataset.k));
+  if (!Array.isArray(st.soft)) st.soft = [];
+  st.soft.push({ ev: Object.keys(c.evidence)[0] || '', script: c.wrong });
+};
+ACT.adddem = () => {
+  const c = curCase(), id = newVal('dem');
+  if (!ID_RX.test(id) || own(c.demands, id)) return badId(id);
+  const k = newKey();
+  c.demands[id] = { prompt: k, answer: [], script: c.wrong };
+  seedT(c.id, 'demands', k);
+  S.open['dem-' + id] = true;
+};
+/* images */
+ACT.cv = el => {
+  const cv = S.conv, o = el.dataset.o, v = el.dataset.v;
+  if (!cv) return false;
+  if (o === 'removeBg' || o === 'outline') cv[o] = !cv[o];
+  else if (o === 'dither') cv.dither = v === 'true';
+  else if (o === 'kind') { cv.kind = v; cv.outline = v === 'portrait' || v === 'icon'; if (!cv.outline) cv.removeBg = false; }
+  else cv[o] = v;
+  return 'nosave';
+};
+ACT.cvsave = () => {
+  const cv = S.conv;
+  if (!cv) return false;
+  const id = cv.target;
+  if (!ID_RX.test(id) || (!cv.lock && own(P().art.items, id))) return badId(id);
+  const r = convert(cv), prev = P().art.items[id];
+  const item = { kind: cv.kind, w: r.out.width, h: r.out.height, png: canvasOf(r.out).toDataURL('image/png') };
+  if (prev && isObj(prev.spots)) item.spots = prev.spots;
+  P().art.items[id] = item;
+  const c = P().pack.cases[cv.ci];
+  if (c && cv.ev && isObj(c.evidence[cv.ev])) c.evidence[cv.ev].icon = id;
+  if (c && cv.loc && isObj(c.locations[cv.loc])) c.locations[cv.loc].bg = id;
+  S.tab = cv.back;
+  S.ci = cv.ci;
+  S.conv = null;
+  msg('ok', t('imgSaved', { id }));
+};
+ACT.cvcancel = () => { const b = S.conv && S.conv.back; S.conv = null; if (b) S.tab = b; return 'nosave'; };
+ACT.renimg = el => {
+  const old = el.dataset.v, id = newVal('ren-' + old), items = P().art.items;
+  if (!ID_RX.test(id) || own(items, id)) return badId(id);
+  const portrait = artRefs(old).length && P().pack.cases.some(c => Object.keys(c.chars || {}).some(ch => (c.chars[ch].x || []).some(x => 'p_' + ch + '_' + x === old)));
+  if (portrait) { msg('err', t('imgInUse', { refs: artRefs(old).join(', ') })); return false; }
+  items[id] = items[old];
+  delete items[old];
+  for (const c of P().pack.cases) {
+    for (const e of Object.values(c.evidence || {})) if (e.icon === old) e.icon = id;
+    for (const L of Object.values(c.locations || {})) if (L.bg === old) L.bg = id;
+    for (const s of Object.values(c.scripts || {})) for (const st of (s || [])) {
+      if (isObj(st) && st.bg === old) st.bg = id;
+      if (isObj(st) && st.still === old) st.still = id;
+    }
+  }
+};
+ACT.delimg = el => {
+  const id = el.dataset.v, refs = artRefs(id);
+  if (refs.length) { msg('err', t('imgInUse', { refs: refs.join(', ') })); return false; }
+  delete P().art.items[id];
+};
+/* check, export, import */
+ACT.check = () => 'nosave';
+ACT.export = () => exportPack();
+ACT.expjson = () => {
+  download(new Blob([JSON.stringify(P())], { type: 'application/json' }), 'acedet-builder-' + (P().pack.id || 'project') + '.json');
+  return 'nosave';
+};
+ACT.impok = () => {
+  const p = S.pending;
+  if (!p) return false;
+  S.project = p.project;
+  S.ci = 0; S.pending = null; S.conv = null; S.pick = null;
+  msg('ok', t('imported', { what: p.what }));
+  for (const w of p.warns) msg('warn', w);
+};
+ACT.impcancel = () => { S.pending = null; return 'nosave'; };
+ACT.newproj = () => { S.project = emptyProject(); S.ci = 0; S.conv = null; S.pending = null; };
+/* ---------------------------------------------------------------- checks */
+/* where a problem message points: {tab, sec} */
+function linkFor(c, m) {
+  let r;
+  if (c && (r = /\b(lines|topics|locations|evidence|chars|ces|demands|labels)\.([a-z0-9_.]+)/.exec(m))) return keyOwner(c, r[1], r[2]);
+  if ((r = /^(?:case [a-z0-9_]+: )?(location|char|evidence|ce|demand|script) ([a-z0-9_]+)/.exec(m))) {
+    return { location: { tab: 'locations', sec: 'loc-' + r[2] }, char: { tab: 'chars', sec: 'char-' + r[2] },
+      evidence: { tab: 'evidence', sec: 'ev-' + r[2] }, ce: { tab: 'trial', sec: 'ce-' + r[2].split('.')[0] },
+      demand: { tab: 'trial', sec: 'dem-' + r[2] }, script: { tab: 'scripts', sec: 'scr-' + r[2] } }[r[1]];
+  }
+  if (/exit/.test(m)) return { tab: 'locations', sec: 'exit' };
+  if (/\bmove\b/.test(m)) return { tab: 'locations', sec: 'moves' };
+  if (/carry/.test(m)) return { tab: 'pack', sec: 'carry' };
+  if (/stor(y|ies)/.test(m)) return { tab: 'pack', sec: 'stories' };
+  if (/start|wrong|gameover/.test(m)) return { tab: 'trial', sec: 'trial' };
+  if (/title|blurb/.test(m)) return { tab: 'pack', sec: 'case' };
+  return { tab: 'pack', sec: 'pack' };
+}
+function keyOwner(c, map, key) {
+  if (map === 'locations') return { tab: 'locations', sec: 'loc-' + key };
+  if (map === 'topics') return { tab: 'locations', sec: 'loc-' + key.split('.')[0] };
+  if (map === 'evidence') return { tab: 'evidence', sec: 'ev-' + key.split('.')[0] };
+  if (map === 'chars') return { tab: 'chars', sec: 'char-' + key };
+  if (map === 'labels') return { tab: 'locations', sec: 'exit' };
+  for (const [id, ce] of Object.entries(c.ces || {})) {
+    if (!isObj(ce)) continue;
+    if (map === 'ces' && ce.title === key) return { tab: 'trial', sec: 'ce-' + id };
+    if (map === 'lines' && (ce.statements || []).some(s => isObj(s) && s.t === key)) return { tab: 'trial', sec: 'ce-' + id };
+  }
+  for (const [id, d] of Object.entries(c.demands || {})) if (isObj(d) && d.prompt === key) return { tab: 'trial', sec: 'dem-' + id };
+  if (map === 'lines') {
+    for (const [id, steps] of Object.entries(c.scripts || {})) if ((steps || []).some(s => isObj(s) && s.t === key)) return { tab: 'scripts', sec: 'scr-' + id };
+    for (const [id, L] of Object.entries(c.locations || {})) {
+      if (isObj(L) && (L.idle === key || (L.people || []).some(p => isObj(p) && p.idle === key))) return { tab: 'locations', sec: 'loc-' + id };
+    }
+  }
+  return { tab: 'pack', sec: 'case' };
+}
+/* verify_pack.text_problem */
+function textProblem(s, max) {
+  const out = [];
+  if (s.length > (max || MAX_LINE)) out.push(s.length + ' characters (max ' + (max || MAX_LINE) + ')');
+  if (/[\u2028\u2029]/.test(s)) out.push('U+2028/U+2029 line separator');
+  const low = s.toLowerCase();
+  for (const f of FORBIDDEN) if (low.includes(f)) out.push('forbidden phrase "' + f + '"');
+  if (/[[\]]/.test(s)) out.push('square bracket');
+  if (/<[a-zA-Z/!]/.test(s) || /&[a-zA-Z#][a-zA-Z0-9]*;/.test(s)) out.push('HTML markup');
+  if ((s.match(/\*/g) || []).length % 2) out.push('unbalanced *bold* markup');
+  return out.length ? out.join('; ') : null;
+}
+/* verify_pack.graph: reachable scripts/locations/CEs/demands and the main-line scripts */
+function graph(c) {
+  const seen = { s: new Set(), l: new Set(), c: new Set(), d: new Set() };
+  const todo = [['s', c.start], ['s', c.wrong], ['s', c.gameover]];
+  const push = (k, v) => { if (v !== undefined && v !== null && !seen[k].has(v)) todo.push([k, v]); };
+  const arr = x => (Array.isArray(x) ? x : []);
+  while (todo.length) {
+    const [k, v] = todo.pop();
+    if (seen[k].has(v)) continue;
+    seen[k].add(v);
+    if (k === 's') {
+      for (const s of arr(own(c.scripts, v) ? c.scripts[v] : [])) {
+        const ty = stepType(s);
+        if (ty === 'goto') push('s', s.goto);
+        else if (ty === 'investigate' || ty === 'move') push('l', s[ty]);
+        else if (ty === 'ce') push('c', s.ce);
+        else if (ty === 'demand') push('d', s.demand);
+      }
+    } else if (k === 'l') {
+      const L = own(c.locations, v) ? c.locations[v] : {};
+      push('s', L.enter);
+      for (const h of arr(L.hotspots)) push('s', h.script);
+      for (const p of arr(L.people)) {
+        push('s', p.presentDefault);
+        for (const sid of Object.values(isObj(p.present) ? p.present : {})) push('s', sid);
+        for (const tp of arr(p.topics)) push('s', tp.script);
+      }
+      for (const m of c.moves) push('l', m);
+      if (isObj(c.exit)) { push('s', c.exit.script); push('s', c.exit.hint); }
+    } else if (k === 'c') {
+      const ce = own(c.ces, v) ? c.ces[v] : {};
+      push('s', ce.loop); push('s', ce.wrong);
+      for (const st of arr(ce.statements)) {
+        push('s', st.press);
+        if (isObj(st.solve)) push('s', st.solve.script);
+        for (const sf of arr(st.soft)) push('s', sf.script);
+      }
+    } else {
+      const d = own(c.demands, v) ? c.demands[v] : {};
+      push('s', d.script); push('s', d.wrong);
+    }
+  }
+  const main = [c.start];
+  if (isObj(c.exit)) main.push(c.exit.script);
+  for (const ce of Object.values(c.ces)) for (const st of arr(ce.statements)) if (isObj(st.solve)) main.push(st.solve.script);
+  for (const d of Object.values(c.demands)) main.push(d.script);
+  const mains = new Set(), todo2 = main.filter(m => own(c.scripts, m));
+  while (todo2.length) {
+    const m = todo2.pop();
+    if (mains.has(m)) continue;
+    mains.add(m);
+    for (const s of c.scripts[m]) if (stepType(s) === 'goto') todo2.push(s.goto);
+  }
+  return { seen, mains };
+}
+function hasRefs(cond, out) {
+  if (!isObj(cond)) return out;
+  for (const [k, v] of Object.entries(cond)) {
+    if (k === 'has') out.push(v);
+    else if (k === 'not') hasRefs(v, out);
+    else if ((k === 'all' || k === 'any') && Array.isArray(v)) v.forEach(x => hasRefs(x, out));
+  }
+  return out;
+}
+function condFlags(cond, out) {
+  if (!isObj(cond)) return out;
+  for (const [k, v] of Object.entries(cond)) {
+    if (k === 'flag') out.add(v);
+    else if (k === 'not') condFlags(v, out);
+    else if ((k === 'all' || k === 'any') && Array.isArray(v)) v.forEach(x => condFlags(x, out));
+  }
+  return out;
+}
+/* verify_pack: check_graph and flag_problems */
+function authorCase(c, ci, add) {
+  const tag = 'case ' + c.id + ': ', loc = m => Object.assign({ ci }, linkFor(c, m));
+  const P_ = m => add('err', tag + m, loc(m));
+  const tested = new Set(), set = new Set();
+  for (const steps of Object.values(c.scripts)) for (const s of steps) {
+    if (own(s, 'if')) condFlags(s.if, tested);
+    if (stepType(s) === 'set') set.add(s.set);
+  }
+  for (const L of Object.values(c.locations)) for (const p of (L.people || [])) for (const tp of (p.topics || [])) if (own(tp, 'if')) condFlags(tp.if, tested);
+  for (const ce of Object.values(c.ces)) for (const st of ce.statements) if (own(st, 'if')) condFlags(st.if, tested);
+  if (isObj(c.exit)) condFlags(c.exit.if, tested);
+  if (isObj(c.carry) && Array.isArray(c.carry.flags)) c.carry.flags.forEach(f => set.add(f));
+  [...tested].sort().forEach(f => { if (!set.has(f)) P_('flag ' + f + ' is tested but never set'); });
+  const { seen, mains } = graph(c);
+  for (const m of [...mains].sort()) {
+    const steps = c.scripts[m], last = steps.length ? steps[steps.length - 1] : null, ty = stepType(last);
+    if (!ty || (!MODE_STEPS.includes(ty) && ty !== 'goto') || own(last, 'if')) P_('script ' + m + ': main-line script does not end in a mode step, goto or end');
+  }
+  for (const k of Object.keys(c.ces).sort()) if (!seen.c.has(k)) P_('ce ' + k + ' is not reachable from ' + c.start);
+  for (const k of Object.keys(c.demands).sort()) if (!seen.d.has(k)) P_('demand ' + k + ' is not reachable from ' + c.start);
+  for (const k of Object.keys(c.scripts).sort()) if (!seen.s.has(k)) P_('script ' + k + ' is never used');
+  for (const k of Object.keys(c.locations).sort()) if (!seen.l.has(k)) P_('location ' + k + ' is not reachable');
+  const gettable = new Set();
+  for (const sid of seen.s) for (const s of (c.scripts[sid] || [])) if (stepType(s) === 'get') gettable.add(s.get);
+  if (isObj(c.carry) && Array.isArray(c.carry.ev)) c.carry.ev.forEach(e => gettable.add(e));
+  if (isObj(c.exit)) [...new Set(hasRefs(c.exit.if, []))].sort().forEach(e => { if (!gettable.has(e)) P_('exit needs ' + e + ', which no reachable get step gives'); });
+}
+/* verify_pack.check_texts without the coverage part (the registry run reports missing keys) */
+function checkTexts(add) {
+  const p = P(), flat = {};
+  for (const l of LANGS) {
+    const tj = p.texts[l], tag = 'text ' + l + ': ', where = { tab: 'pack', sec: 'pack' };
+    if (!isObj(tj) || tj.format !== 1) { add('err', tag + 'bad format', where); continue; }
+    if (tj.pack !== p.pack.id) add('err', tag + 'pack ' + tj.pack + ', expected ' + p.pack.id, where);
+    if (tj.lang !== l) add('err', tag + 'lang ' + tj.lang + ', expected ' + l, where);
+    if (typeof tj.name !== 'string' || !tj.name) add('err', tag + 'no name', where);
+    else { const pr = textProblem(tj.name, MAX_TITLE); if (pr) add('err', tag + 'name: ' + pr, where); }
+    if (!isObj(tj.cases)) { add('err', tag + 'no cases', where); continue; }
+    const keys = flat[l] = new Set();
+    p.pack.cases.forEach((c, ci) => {
+      const ct = tj.cases[c.id], ctag = tag + 'case ' + c.id + ': ';
+      if (!isObj(ct)) return;
+      const need = refKeys(c);
+      const at = m => Object.assign({ ci }, linkFor(c, m));
+      for (const [key, v] of Object.entries(ct)) {
+        if (isObj(v)) {
+          for (const [k2, v2] of Object.entries(v)) {
+            if (key === 'evidence') {
+              if (!isObj(v2) || typeof v2.name !== 'string' || typeof v2.desc !== 'string') { add('err', ctag + 'evidence.' + k2 + ' needs name and desc strings', at('evidence.' + k2)); continue; }
+              for (const f of ['name', 'desc']) {
+                keys.add(c.id + '.evidence.' + k2 + '.' + f);
+                const pr = textProblem(v2[f]);
+                if (pr) add('err', ctag + 'evidence.' + k2 + '.' + f + ': ' + pr, at('evidence.' + k2));
+                else if (!v2[f] && need.has('evidence|' + k2)) add('warn', ctag + 'evidence.' + k2 + '.' + f + ': ' + t('emptyText'), at('evidence.' + k2));
+              }
+            } else {
+              keys.add(c.id + '.' + key + '.' + k2);
+              if (typeof v2 !== 'string') { add('err', ctag + key + '.' + k2 + ' is not a string', at(key + '.' + k2)); continue; }
+              if (key !== 'chars' && !KEY_RX.test(k2)) add('err', ctag + 'bad key ' + key + '.' + k2, at(key + '.' + k2));
+              const pr = textProblem(v2);
+              if (pr) add('err', ctag + key + '.' + k2 + ': ' + pr, at(key + '.' + k2));
+              else if (!v2 && need.has(key + '|' + k2)) add('warn', ctag + key + '.' + k2 + ': ' + t('emptyText'), at(key + '.' + k2));
+            }
+          }
+        } else if (typeof v === 'string') {
+          keys.add(c.id + '.' + key);
+          const pr = textProblem(v);
+          if (pr) add('err', ctag + key + ': ' + pr, { ci, tab: 'pack', sec: 'case' });
+        } else add('err', ctag + 'bad value for ' + key, { ci, tab: 'pack', sec: 'case' });
+      }
+      for (const m of TEXT_MAPS) {
+        for (const k of Object.keys(isObj(ct[m]) ? ct[m] : {})) if (!need.has(m + '|' + k)) add('err', ctag + 'unused key ' + m + '.' + k, at(m + '.' + k));
+      }
+      for (const k of Object.keys(isObj(ct.chars) ? ct.chars : {})) if (!own(c.chars, k)) add('err', ctag + 'unknown char chars.' + k, { ci, tab: 'chars', sec: 'cast' });
+    });
+  }
+  if (flat.it && flat.en) {
+    for (const [a, b] of [['it', 'en'], ['en', 'it']]) {
+      for (const k of [...flat[a]].sort()) if (!flat[b].has(k)) add('err', 'key parity: ' + a + ' has ' + k + ', ' + b + ' does not', keyWhere(k));
+    }
+  }
+}
+function keyWhere(k) {
+  const parts = k.split('.'), ci = P().pack.cases.findIndex(c => c.id === parts[0]);
+  if (ci < 0) return { tab: 'pack', sec: 'pack' };
+  return Object.assign({ ci }, parts.length > 2 ? keyOwner(P().pack.cases[ci], parts[1], parts.slice(2).join('.').replace(/\.(name|desc)$/, '')) : { tab: 'pack', sec: 'case' });
+}
+/* verify_pack.check_stories and check_story_texts */
+function checkStories(add) {
+  const p = P(), cases = {}, where = { tab: 'pack', sec: 'stories' };
+  p.pack.cases.forEach(c => { if (isObj(c)) cases[c.id] = c; });
+  const st = own(p.pack, 'stories') ? p.pack.stories : [];
+  const ids = [];
+  if (!Array.isArray(st)) { add('err', 'pack: stories is not a list', where); return ids; }
+  if (st.length > MAX_STORIES) add('err', 'pack: more than ' + MAX_STORIES + ' stories', where);
+  const inStory = {};
+  st.forEach((s, i) => {
+    if (!isObj(s) || typeof s.id !== 'string' || !ID_RX.test(s.id)) { add('err', 'story ' + i + ': bad id', where); return; }
+    const tag = 'story ' + s.id + ': ';
+    if (ids.includes(s.id)) { add('err', tag + 'duplicate id', where); return; }
+    ids.push(s.id);
+    if (own(s, 'order') && !isInt(s.order)) add('err', tag + 'bad order', where);
+    const eps = s.episodes;
+    if (!Array.isArray(eps) || eps.length < 1 || eps.length > MAX_EPISODES || !eps.every(e => typeof e === 'string') || new Set(eps).size !== eps.length) {
+      add('err', tag + 'needs 1-' + MAX_EPISODES + ' unique episode ids', where); return;
+    }
+    eps.forEach((e, j) => {
+      if (!own(cases, e)) add('err', tag + 'episode ' + e + ' is not a case of the pack', where);
+      else if (own(inStory, e)) add('err', tag + 'case ' + e + ' is already in story ' + inStory[e][0], where);
+      else inStory[e] = [s.id, j];
+    });
+  });
+  for (const [cid, c] of Object.entries(cases)) {
+    if (own(c, 'carry') && (!own(inStory, cid) || inStory[cid][1] === 0)) add('err', 'case ' + cid + ': carry is only allowed on an episode after the first', { tab: 'pack', sec: 'carry', ci: p.pack.cases.indexOf(c) });
+  }
+  for (const l of LANGS) {
+    const tj = p.texts[l];
+    if (!isObj(tj)) continue;
+    const tag = 'text ' + l + ': ', sto = own(tj, 'stories') ? tj.stories : {};
+    if (!isObj(sto)) { add('err', tag + 'stories is not an object', where); continue; }
+    for (const [sid, v] of Object.entries(sto)) {
+      if (!ids.includes(sid)) add('err', tag + 'unused key stories.' + sid, where);
+      if (!isObj(v) || typeof v.title !== 'string' || !v.title) { add('err', tag + 'stories.' + sid + ' needs a title', where); continue; }
+      for (const [f, mx] of [['title', MAX_TITLE], ['blurb', MAX_BLURB]]) {
+        if (!own(v, f)) continue;
+        if (typeof v[f] !== 'string') { add('err', tag + 'stories.' + sid + '.' + f + ' is not a string', where); continue; }
+        const pr = textProblem(v[f], mx);
+        if (pr) add('err', tag + 'stories.' + sid + '.' + f + ': ' + pr, where);
+      }
+      for (const k of Object.keys(v)) if (k !== 'title' && k !== 'blurb') add('err', tag + 'stories.' + sid + ': unknown key ' + k, where);
+    }
+    for (const sid of ids) if (!own(sto, sid)) add('err', tag + 'missing stories.' + sid, where);
+  }
+  return ids;
+}
+function catItems() {
+  const items = {};
+  for (const [id, a] of Object.entries(CAT.art)) { items[id] = { w: a.w, h: a.h }; if (a.spots) items[id].spots = a.spots; }
+  return items;
+}
+function packArtItems() {
+  const items = {};
+  for (const id of Object.keys(P().art.items).sort()) {
+    const a = P().art.items[id];
+    items[id] = { w: a.w, h: a.h };
+    if (isObj(a.spots) && Object.keys(a.spots).length) items[id].spots = deep(a.spots);
+  }
+  return items;
+}
+/* the game's registry over the project: messages and missing texts */
+function registryRun(add, skipped) {
+  const p = P(), pid = p.pack.id;
+  R.packs = {}; R.packOrder = []; R.texts = {}; R.packArt = {}; R.messages = []; R.art = null; R.langs = {}; R.langOrder = [];
+  for (const l of LANGS) R.addLanguage({ code: l, name: l, strings: {} });
+  R.addArt({ dir: 'art/', scales: SCALES, items: catItems() });
+  R.addPack(deep(p.pack));
+  if (Object.keys(p.art.items).length && own(R.packs, pid)) R.addArt({ pack: pid, dir: 'art/', scales: SCALES, items: packArtItems() });
+  for (const l of Object.keys(p.texts)) R.addPackText(deep(p.texts[l]));
+  R.finalize();
+  for (const m of R.messages) {
+    const r = /case ([a-z0-9_]+) skipped/.exec(m);
+    if (r && skipped.has(r[1])) continue;
+    const ci = r ? p.pack.cases.findIndex(c => c.id === r[1]) : -1;
+    add('err', 'registry: ' + m, Object.assign(ci >= 0 ? { ci } : {}, linkFor(ci >= 0 ? p.pack.cases[ci] : null, m.replace(/^pack [^:]*: /, ''))));
+  }
+  const pack = R.packs[pid];
+  if (!pack) return;
+  for (const c of pack.cases) {
+    const ci = p.pack.cases.findIndex(x => x.id === c.id);
+    for (const l of LANGS) for (const k of R.missingText(pid, l, c)) {
+      const m = 'case ' + c.id + ': text ' + l + ': missing ' + k;
+      const dot = k.indexOf('.');
+      add('err', m, Object.assign({ ci }, dot > 0 ? keyOwner(p.pack.cases[ci], k.slice(0, dot), k.slice(dot + 1)) : { tab: 'pack', sec: 'case' }));
+    }
+  }
+}
+function runChecks() {
+  const out = [], p = P(), pk = p.pack;
+  const add = (lvl, m, where) => out.push(Object.assign({ lvl, msg: m }, where || {}));
+  const pw = { tab: 'pack', sec: 'pack' };
+  if (typeof pk.id !== 'string' || !PACK_RX.test(pk.id)) add('err', 'pack: bad id "' + pk.id + '"', pw);
+  else if (RESERVED.includes(pk.id)) add('warn', t('reserved', { id: pk.id }), pw);
+  if (pk.format !== 1) add('err', 'pack: format must be 1', pw);
+  if (!Array.isArray(pk.version) || pk.version.length !== 3 || !pk.version.every(v => isInt(v) && v >= 0)) add('err', 'pack: bad version', pw);
+  if (!pk.cases.length) { add('err', 'pack: no cases', { tab: 'pack', sec: 'cases' }); return out; }
+  for (const [id, a] of Object.entries(p.art.items)) if (!a.png) add('err', t('noImg', { id }), { tab: 'images', sec: 'img-' + id });
+  const lookup = id => {
+    if (typeof id !== 'string') return null;
+    const a = own(p.art.items, id) ? p.art.items[id] : own(CAT.art, id) ? CAT.art[id] : null;
+    return a ? { w: a.w, h: a.h, spots: a.spots || null } : null;
+  };
+  const ids = new Set(), skipped = new Set();
+  let broken = false;
+  pk.cases.forEach((c, ci) => {
+    const cid = isObj(c) ? c.id : String(ci);
+    if (ids.has(cid)) add('err', 'pack: duplicate case ' + cid, { tab: 'pack', sec: 'cases' });
+    ids.add(cid);
+    const err = E.validateCase(c, lookup);
+    if (err) { add('err', 'case ' + cid + ': ' + err, Object.assign({ ci }, linkFor(c, err))); broken = true; skipped.add(cid); return; }
+    authorCase(c, ci, add);
+  });
+  registryRun(add, skipped);
+  if (!broken) checkTexts(add);
+  checkStories(add);
+  return out;
+}
+/* ---------------------------------------------------------------- zip (STORE writer, STORE/DEFLATE reader) */
+const CRC = (() => {
+  const tb = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; tb[n] = c >>> 0; }
+  return tb;
+})();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+/* files: [[name, Uint8Array]] -> Blob; entries sorted, UTF-8 names, DOS date 1980-01-01 00:00 */
+function makeZip(files) {
+  const te = new TextEncoder(), parts = [], cdir = [];
+  let off = 0;
+  const sorted = files.slice().sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  for (const [name, data] of sorted) {
+    const nm = te.encode(name), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, 0, true); h.setUint16(12, 0x0021, true); h.setUint32(14, crc, true);
+    h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+    parts.push(new Uint8Array(h.buffer), nm, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(10, 0, true); c.setUint16(12, 0, true); c.setUint16(14, 0x0021, true); c.setUint32(16, crc, true);
+    c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nm.length, true);
+    c.setUint32(42, off, true);
+    cdir.push(new Uint8Array(c.buffer), nm);
+    off += 30 + nm.length + data.length;
+  }
+  const size = cdir.reduce((n, x) => n + x.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, sorted.length, true); e.setUint16(10, sorted.length, true);
+  e.setUint32(12, size, true); e.setUint32(16, off, true);
+  return new Blob(parts.concat(cdir, [new Uint8Array(e.buffer)]), { type: 'application/zip' });
+}
+async function readZip(buf, fname) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf), td = new TextDecoder('utf-8');
+  let eo = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 22 - 65535); i--) if (dv.getUint32(i, true) === 0x06054b50) { eo = i; break; }
+  if (eo < 0) throw new Error(t('zipBad', { f: fname }));
+  const n = dv.getUint16(eo + 10, true);
+  if (n > LIM.entries) throw new Error(t('zipMany', { f: fname }));
+  let p = dv.getUint32(eo + 16, true);
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error(t('zipBad', { f: fname }));
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true);
+    const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = td.decode(u8.subarray(p + 46, p + 46 + nl));
+    p += 46 + nl + xl + cl;
+    if (name.endsWith('/')) continue;
+    if (/^[/\\]|^[A-Za-z]:|(^|[/\\])\.\.([/\\]|$)/.test(name)) throw new Error(t('zipName', { n: name }));
+    const ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+    const raw = u8.slice(ds, ds + csize);
+    let data;
+    if (method === 0) data = raw;
+    else if (method === 8) {
+      if (typeof DecompressionStream === 'undefined') throw new Error(t('extractZip'));
+      const st = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      data = new Uint8Array(await new Response(st).arrayBuffer());
+    } else throw new Error(t('zipBad', { f: fname }));
+    if (data.length !== usize) throw new Error(t('zipBad', { f: fname }));
+    out.push({ name, size: data.length, data });
+  }
+  return out;
+}
+
+/* ---------------------------------------------------------------- export */
+const J = x => JSON.stringify(x).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+function download(blob, name) {
+  const a = document.createElement('a'), url = URL.createObjectURL(blob);
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  msg('ok', t('exported', { f: name }));
+}
+function blobBytes(canvas) {
+  return new Promise((ok, ko) => canvas.toBlob(b => (b ? b.arrayBuffer().then(x => ok(new Uint8Array(x)), ko) : ko(new Error('toBlob failed'))), 'image/png'));
+}
+async function exportPack() {
+  const pr = runChecks();
+  if (pr.some(x => x.lvl === 'err')) { msg('err', t('checkErrors')); S.tab = 'check'; return; }
+  const p = P(), id = p.pack.id, te = new TextEncoder(), files = [];
+  files.push([id + '/pack.js', te.encode('ACEDET.addPack(' + J(p.pack) + ');\n')]);
+  for (const l of Object.keys(p.texts).sort()) files.push([id + '/text.' + l + '.js', te.encode('ACEDET.addPackText(' + J(p.texts[l]) + ');\n')]);
+  const names = Object.keys(p.art.items).sort();
+  if (names.length) {
+    files.push([id + '/art.js', te.encode('ACEDET.addArt(' + J({ pack: id, dir: 'art/', scales: SCALES, items: packArtItems() }) + ');\n')]);
+    for (const n of names) {
+      const base = await baseOf(n);
+      for (const s of SCALES) files.push([id + '/art/' + n + '@' + s + '.png', await blobBytes(canvasOf(replicate(base, s)))]);
+    }
+  }
+  download(makeZip(files), 'acedet-pack-' + id + '-' + p.pack.version.join('.') + '.zip');
+}
+
+/* ---------------------------------------------------------------- import */
+async function fileBytes(f) { return new Uint8Array(await f.arrayBuffer()); }
+/* entries: [{name, size, data: Uint8Array}] of one pack (files, a folder or a zip) -> project; never evaluated */
+async function projectFromPack(entries) {
+  const td = new TextDecoder('utf-8'), warns = [];
+  let pack = null, art = null;
+  const texts = {}, pngs = {};
+  for (const e of entries) {
+    const base = e.name.split(/[/\\]/).pop();
+    if (/\.js$/.test(base)) {
+      if (e.size > LIM.pack) throw new Error(t('tooBig', { f: e.name, max: '5 MB' }));
+      const m = WRAP_RX.exec(td.decode(e.data));
+      if (!m) throw new Error(t('wrapper', { f: e.name }));
+      let j;
+      try { j = JSON.parse(m[2]); } catch (x) { throw new Error(t('badJson', { f: e.name, e: x.message })); }
+      if (!isObj(j)) throw new Error(t('wrapper', { f: e.name }));
+      if (m[1] === 'addPack') { if (pack) throw new Error(t('wrapper', { f: e.name })); pack = j; }
+      else if (m[1] === 'addArt') art = j;
+      else {
+        if (typeof j.lang !== 'string' || !LANG_RX.test(j.lang)) throw new Error(t('wrapper', { f: e.name }));
+        texts[j.lang] = j;
+      }
+    } else if (/^[A-Za-z0-9._-]+@\d+\.png$/.test(base)) pngs[base] = e.data;
+  }
+  if (!pack || !Array.isArray(pack.cases)) throw new Error(t('noPack'));
+  const items = {};
+  if (art && isObj(art.items)) {
+    const scales = (Array.isArray(art.scales) ? art.scales : []).filter(isInt).sort((a, b) => a - b);
+    for (const name of Object.keys(art.items)) {
+      const it = art.items[name];
+      if (!isObj(it) || !isInt(it.w) || !isInt(it.h)) continue;
+      const item = { kind: kindOf(it.w, it.h), w: it.w, h: it.h };
+      if (own(it, 'spots')) item.spots = deep(it.spots);
+      const s = scales.find(x => own(pngs, name + '@' + x + '.png'));
+      if (s === undefined) { warns.push(t('noPng', { id: name })); items[name] = item; continue; }
+      let bm;
+      try { bm = await createImageBitmap(new Blob([pngs[name + '@' + s + '.png']], { type: 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }
+      catch (x) { throw new Error(t('imgDecode', { f: name + '@' + s + '.png' })); }
+      const r = sampleBase(bitmapData(bm), it.w, it.h, s);
+      if (!r.uniform || bm.width !== it.w * s || bm.height !== it.h * s) warns.push(t('notUniform', { id: name }));
+      item.png = canvasOf(r.out).toDataURL('image/png');
+      items[name] = item;
+    }
+  }
+  const p = { format: 'acedet-builder', version: 1, pack, texts, art: { items }, seq: 1 };
+  p.seq = maxSeq(p) + 1;
+  return { project: p, warns };
+}
+async function onUpload(el) {
+  const up = el.dataset.up, files = Array.from(el.files || []);
+  S.msgs = [];
+  if (!files.length) return;
+  try {
+    if (up === 'portrait' || up === 'icon' || up === 'bg' || up === 'free') await startConv(files[0], up, el.dataset);
+    else if (up === 'json') {
+      const f = files[0];
+      if (f.size > LIM.json) throw new Error(t('tooBig', { f: f.name, max: '20 MB' }));
+      let j;
+      try { j = JSON.parse(await f.text()); } catch (x) { throw new Error(t('badJson', { f: f.name, e: x.message })); }
+      if (!validProject(j)) throw new Error(t('badFormat', { f: f.name }));
+      S.pending = { kind: 'json', project: j, what: f.name, warns: [] };
+    } else if (up === 'packfiles' || up === 'zip') {
+      let entries = [];
+      if (up === 'zip') {
+        const f = files[0];
+        if (f.size > LIM.zip) throw new Error(t('tooBig', { f: f.name, max: '50 MB' }));
+        entries = await readZip(await f.arrayBuffer(), f.name);
+      } else {
+        if (files.length > LIM.entries) throw new Error(t('zipMany', { f: files[0].name }));
+        for (const f of files) {
+          if (/\.js$/.test(f.name) && f.size > LIM.pack) throw new Error(t('tooBig', { f: f.name, max: '5 MB' }));
+          if (/\.(js|png)$/i.test(f.name)) entries.push({ name: f.webkitRelativePath || f.name, size: f.size, data: await fileBytes(f) });
+        }
+      }
+      const r = await projectFromPack(entries);
+      S.pending = { kind: 'pack', project: r.project, what: (r.project.pack.id || '?') + ' (' + entries.length + ')', warns: r.warns };
+    }
+  } catch (e) {
+    msg('err', e && e.message ? e.message : String(e));
+  }
+  el.value = '';
+  render();
+}
+async function startConv(file, up, d) {
+  if (file.size > LIM.image) throw new Error(t('tooBig', { f: file.name, max: '10 MB' }));
+  let bm;
+  try { bm = await createImageBitmap(file); } catch (e) { throw new Error(t('imgDecode', { f: file.name })); }
+  if (bm.width > LIM.dim || bm.height > LIM.dim) throw new Error(t('imgLimits', { f: file.name }));
+  const c = document.createElement('canvas');
+  c.width = bm.width; c.height = bm.height;
+  c.getContext('2d').drawImage(bm, 0, 0);
+  const kind = up === 'free' ? 'portrait' : up;
+  let target = d.target;
+  if (up === 'free') { let n = 1; while (own(P().art.items, 'img' + n)) n++; target = 'img' + n; }
+  S.conv = { src: c, name: file.name, kind, fit: 'cover', bright: 0, contrast: 0, dither: false, removeBg: false, tol: 24,
+    outline: kind === 'portrait' || kind === 'icon', target, lock: up !== 'free', back: S.tab, ci: S.ci, ev: d.ev, loc: d.loc };
+  S.tab = 'images';
+  S.open.conv = true;
+  S.top = true;
+}
+
+/* ---------------------------------------------------------------- input, clicks, drags */
+function save() {
+  clearTimeout(S.timer);
+  S.timer = setTimeout(flush, 500);
+}
+function flush() {
+  clearTimeout(S.timer);
+  S.timer = null;
+  const ok = lsSet('project', JSON.stringify(P()));
+  if (ok === !S.saveFailed) return;   /* no change of the banner state */
+  S.saveFailed = !ok;
+  render();
+}
+function commit(el) {
+  const d = el.dataset, v = el.value;
+  switch (d.bind) {
+    case 'ct': {
+      setT(d.lang, d.cid, d.map || null, d.key, d.sub || null, v);
+      const cnt = el.parentNode.querySelector('.aceb-cnt');
+      if (cnt) { cnt.textContent = v.length + '/' + MAX_LINE; cnt.classList.toggle('aceb-over', v.length > MAX_LINE); }
+      break;
+    }
+    case 'pn': langText(d.lang).name = v; break;
+    case 'st': {
+      const T = langText(d.lang);
+      if (!isObj(T.stories)) T.stories = {};
+      if (!isObj(T.stories[d.story])) T.stories[d.story] = { title: '' };
+      T.stories[d.story][d.sub] = v;
+      break;
+    }
+    case 'path': {
+      let ok = true, x = v;
+      if (d.kind === 'int') { ok = /^\d{1,6}$/.test(v); x = +v; }
+      else if (d.kind === 'packid') ok = PACK_RX.test(v) && !RESERVED.includes(v);
+      else if (d.kind === 'id') ok = ID_RX.test(v);
+      el.classList.toggle('aceb-bad', !ok);
+      if (!ok) return;
+      pathSet(dec(d.k), x);
+      if (d.kind === 'packid') for (const l of Object.keys(P().texts)) if (isObj(P().texts[l])) P().texts[l].pack = v;
+      break;
+    }
+    case 'condflag': {
+      const path = dec(d.k), f = condForm(pathGet(path));
+      const ok = ID_RX.test(v);
+      el.classList.toggle('aceb-bad', !ok);
+      if (!ok || !f) return;
+      f.terms[+d.i].v = v;
+      pathSet(path, condWrite(f));
+      break;
+    }
+    case 'conv': if (S.conv) S.conv.target = v.trim(); el.classList.toggle('aceb-bad', !ID_RX.test(v.trim())); return;
+    case 'new': el.classList.toggle('aceb-bad', !!v && !PACK_RX.test(v)); return;
+    default: return;
+  }
+  save();
+}
+function commitCondJson(el) {
+  const c = curCase();
+  let j = null, err = null;
+  try { j = JSON.parse(el.value); } catch (e) { err = 'JSON'; }
+  if (!err) err = condErr(j, c, 0);
+  el.classList.toggle('aceb-bad', !!err);
+  if (err) { msg('err', err); render(); return; }
+  pathSet(dec(el.dataset.k), j);
+  save();
+}
+function internal(e) {
+  console.error(e);
+  S.msgs.push({ lvl: 'err', text: t('internal', { e: String(e && e.message ? e.message : e) }) });
+  try { render(); } catch (x) { console.error(x); }
+}
+function done(res, c, cid, r0) {
+  if (c && P().pack.cases.includes(c)) prune(cid, r0, refKeys(c));
+  if (res !== 'nosave') save();
+  render();
+  if (S.top) { S.top = false; window.scrollTo(0, 0); }
+  if (S.scrollTo) {
+    const e = document.getElementById('aceb-sec-' + S.scrollTo);
+    S.scrollTo = null;
+    if (e) e.scrollIntoView();
+  }
+}
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-act]');
+  if (!el || el.classList.contains('aceb-off')) return;
+  const fn = ACT[el.dataset.act];
+  if (!fn) return;
+  const cid = el.dataset.confirm;
+  if (cid && S.arm !== cid) { S.arm = cid; render(); return; }
+  S.arm = null;
+  S.msgs = [];
+  try {
+    const c = curCase(), r0 = c ? refKeys(c) : null, idc = c ? c.id : null;
+    const res = fn(el, ev);
+    if (res && typeof res.then === 'function') res.then(x => done(x, c, idc, r0), internal);
+    else done(res, c, idc, r0);
+  } catch (e) { internal(e); }
+});
+document.addEventListener('input', ev => {
+  const el = ev.target;
+  try {
+    if (el.dataset && el.dataset.cv) {
+      S.conv[el.dataset.cv] = +el.value;
+      const lab = document.querySelector('[data-cvv="' + el.dataset.cv + '"]');
+      if (lab) lab.textContent = el.value;
+      drawConv();
+    } else if (el.dataset && el.dataset.bind) commit(el);
+  } catch (e) { internal(e); }
+});
+document.addEventListener('change', ev => {
+  const el = ev.target;
+  try {
+    if (el.type === 'file' && el.dataset.up) onUpload(el).catch(internal);
+    else if (el.dataset && el.dataset.bind === 'condjson') commitCondJson(el);
+  } catch (e) { internal(e); }
+});
+/* hotspot rectangles: drag on the x4 background, stored in base pixels */
+function cvPoint(cn, ev) {
+  const r = cn.getBoundingClientRect();
+  return [Math.max(0, Math.min(599, ev.clientX - r.left)), Math.max(0, Math.min(399, ev.clientY - r.top))];
+}
+document.addEventListener('mousedown', ev => {
+  const cn = ev.target.closest && ev.target.closest('canvas.aceb-hotcv');
+  if (!cn) return;
+  ev.preventDefault();
+  S.drag = { cn, p0: cvPoint(cn, ev), p1: cvPoint(cn, ev) };
+});
+document.addEventListener('mousemove', ev => {
+  if (!S.drag) return;
+  S.drag.p1 = cvPoint(S.drag.cn, ev);
+  const [a, b] = [S.drag.p0, S.drag.p1];
+  drawHot(S.drag.cn, [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])]);
+});
+document.addEventListener('mouseup', ev => {
+  if (!S.drag) return;
+  const dr = S.drag;
+  S.drag = null;
+  try {
+    dr.p1 = cvPoint(dr.cn, ev);
+    const c = curCase(), loc = dr.cn.dataset.loc, L = c.locations[loc], hs = L.hotspots || [], id = selHot(loc, hs);
+    const h = hs.find(x => x.id === id);
+    S.msgs = [];
+    if (!h) { render(); return; }
+    const x0 = Math.floor(Math.min(dr.p0[0], dr.p1[0]) / 4), y0 = Math.floor(Math.min(dr.p0[1], dr.p1[1]) / 4);
+    const x1 = Math.floor(Math.max(dr.p0[0], dr.p1[0]) / 4), y1 = Math.floor(Math.max(dr.p0[1], dr.p1[1]) / 4);
+    const rect = [x0, y0, Math.min(150, x1 + 1) - x0, Math.min(100, y1 + 1) - y0];
+    if (rect[2] < 8 || rect[3] < 8) msg('err', t('rectSmall'));
+    else { h.rect = rect; delete h.spot; save(); }
+    render();
+  } catch (e) { internal(e); }
+});
+window.addEventListener('pagehide', () => { if (S.timer) flush(); });
+
+/* ---------------------------------------------------------------- start */
+function start() {
+  S.lang = lsGet('lang') === 'en' ? 'en' : 'it';
+  S.tab = TABS.includes(lsGet('tab')) ? lsGet('tab') : 'pack';
+  try { const o = JSON.parse(lsGet('open') || '{}'); S.open = isObj(o) ? o : {}; } catch (e) { S.open = {}; }
+  let pj = null;
+  const raw = lsGet('project');
+  if (raw) { try { pj = JSON.parse(raw); } catch (e) { console.warn('aceb: saved project unreadable'); } }
+  S.project = validProject(pj) ? pj : emptyProject();
+  try { window.localStorage.setItem(PFX + 'probe', '1'); window.localStorage.removeItem(PFX + 'probe'); } catch (e) { S.saveFailed = true; }
+  render();
+}
+start();
+</script>
+</body>
+</html>
