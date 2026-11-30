@@ -48,6 +48,18 @@ ACEDET.addLanguage({
     demandTitle: 'Mostra una prova',
     examineHint: 'Tocca qualcosa nella scena.',
     idlePerson: '{name} aspetta che tu dica qualcosa.',
-    idleEmpty: 'Qui non c\'è nessuno. Diamo un\'occhiata in giro.'
+    idleEmpty: 'Qui non c\'è nessuno. Diamo un\'occhiata in giro.',
+    storyMode: 'Storia',
+    casesMenu: 'Casi',
+    eventsMenu: 'Eventi',
+    statusLocked: 'Bloccato',
+    noEvents: 'Nessun evento. Accendi il Wi-Fi e riavvia il gioco per cercarne.',
+    eventsOk: 'Eventi aggiornati: {n} nuovi.',
+    eventsCached: 'Nessuna connessione: eventi salvati.',
+    eventsOffline: 'Wi-Fi spento: eventi salvati.',
+    eventsOff: 'Download eventi disattivato.',
+    eventsTimeout: 'Server troppo lento: eventi salvati.',
+    eventsError: 'Download eventi non riuscito: eventi salvati.',
+    eventsNoTools: 'Download eventi non disponibile su questo Kindle.'
   }
 });

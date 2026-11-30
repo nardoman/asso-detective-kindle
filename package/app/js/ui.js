@@ -33,6 +33,13 @@
   var sayPages = null;     /* {key, pages, i}: pages of the current text block */
   var stillKey = null;     /* the still whose black frame has been shown */
   var titleSel = null;     /* {pid, cid, armed}: the case row showing Continue / New game */
+  var menu = null;         /* null | 'story' | 'cases' | 'events': the open title menu */
+  var focus = { loc: null, who: null };  /* the focused person at a location (not reset by resetUi) */
+  var carryLogged = {};    /* unreadable carry records already logged since the last title render */
+  var EVENT_TEXT = {
+    ok: 'eventsOk', cached: 'eventsCached', offline: 'eventsOffline', off: 'eventsOff',
+    timeout: 'eventsTimeout', error: 'eventsError', notools: 'eventsNoTools'
+  };
   var busy = false;        /* true during a black frame: taps are ignored */
   var smallLogged = false;
 
@@ -517,11 +524,44 @@
 
   function saveKey(pid, cid) { return 'save.' + pid + '.' + cid; }
   function statusKey(pid, cid) { return 'status.' + pid + '.' + cid; }
+  function carryKey(pid, cid) { return 'carry.' + pid + '.' + cid; }
+
+  function strList(a) {
+    if (!isArray(a)) return false;
+    for (var i = 0; i < a.length; i++) if (typeof a[i] !== 'string') return false;
+    return true;
+  }
+
+  /* The saved carry record of an episode ({ev, flags} of strings), or null. */
+  function readCarry(pid, cid) {
+    var o = getJson(carryKey(pid, cid));
+    return isObj(o) && strList(o.ev) && strList(o.flags) ? o : null;
+  }
 
   function persist() {
     var pack = A.packs[cur.pid];
     setJson(saveKey(cur.pid, cur.cid), { pver: pack.version, state: cur.st });
     setItem(statusKey(cur.pid, cur.cid), cur.st.mode === 'end' ? 'done' : 'prog');
+    if (cur.st.mode === 'end' && A.storyOf(cur.pid, cur.cid)) setJson(carryKey(cur.pid, cur.cid), A.engine.carryOut(cur.st));
+  }
+
+  /* The previous episode's carry record for a fresh start of an episode, or undefined. */
+  function carryFor(pid, cid) {
+    var so = A.storyOf(pid, cid), pack = A.packs[pid], i, eps;
+    if (!so || so.index === 0) return undefined;
+    for (i = 0; i < pack.stories.length; i++) if (pack.stories[i].id === so.story) eps = pack.stories[i].episodes;
+    return readCarry(pid, eps[so.index - 1]) || undefined;
+  }
+
+  /* The person the box, the portrait, Talk and Present follow: the chosen one
+     while the player stays at the location, else the first one. */
+  function focusedPerson(v) {
+    var i;
+    if (focus.loc === v.loc) {
+      for (i = 0; i < v.people.length; i++) if (v.people[i].who === focus.who) return v.people[i];
+    }
+    focus = { loc: v.loc, who: v.people.length ? v.people[0].who : null };
+    return v.people.length ? v.people[0] : null;
   }
 
   function resetUi() {
@@ -550,7 +590,7 @@
     }
     cur = { pid: pid, cid: cid, c: c, st: null, T: T };
     if (!st) {
-      st = A.engine.newGame(pid, c, A.packs[pid].version);
+      st = A.engine.newGame(pid, c, A.packs[pid].version, carryFor(pid, cid));
       if (!st) { cur = null; renderTitle(); return; }
       cur.st = st;
       persist();
@@ -576,42 +616,21 @@
 
   /* ---------- title ---------- */
 
+  /* The title: the cover, the Story / Cases / Events buttons, then the
+     language button and the version. */
   function renderTitle() {
     screen = 'title';
     cur = null;
+    menu = null;
+    titleSel = null;
+    carryLogged = {};
     L = layout();
-    var h = '<div class="apptitle">' + esc(S.appTitle) + '</div>', p, q, pack, cs, c, avail, ok, T, st, stText, sel, nm = [], foot, used, room, cv;
-    for (p = 0; p < A.packOrder.length; p++) {
-      pack = A.packs[A.packOrder[p]];
-      cs = sortedCases(pack);
-      for (q = 0; q < cs.length; q++) {
-        c = cs[q];
-        avail = A.available(pack.id, c.id);
-        if (!avail.length) continue;
-        ok = indexOf(avail, lang) >= 0;
-        T = caseText(pack.id, c.id, ok ? lang : avail[0]);
-        st = getItem(statusKey(pack.id, c.id));
-        stText = st === 'done' ? S.statusSolved : (st === 'prog' ? S.statusInProgress : S.statusNew);
-        nm.push(c.id);
-        h += '<div class="row' + (ok ? '' : ' dim') + '" id="case-' + esc(pack.id) + '-' + esc(c.id) + '"' +
-          (ok ? ' data-act="case"' + attr('pack', pack.id) + attr('case', c.id) : '') + '>' +
-          '<table class="rt"><tr><td class="tt">' + esc(T.title) + tags(avail) + '</td>' +
-          '<td class="st" style="width:' + Math.round(L.inner * 0.3) + 'px" id="case-status-' + esc(pack.id) + '-' + esc(c.id) + '">' + esc(stText) + '</td></tr></table>' +
-          (ok ? (T.blurb ? '<div class="small">' + esc(T.blurb) + '</div>' : '') :
-            '<div class="small">' + esc(fmt(S.notAvailable, { langs: avail.join(' ').toUpperCase() })) + '</div>') + '</div>';
-        sel = titleSel && titleSel.pid === pack.id && titleSel.cid === c.id;
-        if (sel && ok) {
-          h += '<table class="bar" style="height:' + L.rowH + 'px"><tr><td class="l">' +
-            btn('btn-cont', 'cont', S.continueGame, '', attr('pack', pack.id) + attr('case', c.id)) + '</td><td class="r">' +
-            btn('btn-newgame', 'newgame', titleSel.armed ? S.restartConfirm : S.newGame, titleSel.armed ? 'sel' : '', attr('pack', pack.id) + attr('case', c.id)) +
-            '</td></tr></table>';
-        } else if (ok) {
-          h += '<div class="center" style="padding:' + Math.round(L.B * 0.5) + 'px 0">' +
-            btn('btn-play-' + pack.id + '-' + c.id, 'case', S.play, 'play', attr('pack', pack.id) + attr('case', c.id)) + '</div>';
-        }
-      }
+    var h = '<div class="apptitle">' + esc(S.appTitle) + '</div>', i, foot, used, room, cv;
+    var items = [['story', S.storyMode], ['cases', S.casesMenu], ['events', S.eventsMenu]];
+    for (i = 0; i < items.length; i++) {
+      h += '<div class="center" style="padding:' + Math.round(L.B * 0.4) + 'px 0">' +
+        btn('btn-menu-' + items[i][0], 'menu', items[i][1], 'play', attr('menu', items[i][0])) + '</div>';
     }
-    if (!nm.length) h += '<div class="row">' + esc(S.noCases) + '</div>';
     foot = '<table class="bar" style="height:' + L.rowH + 'px"><tr><td class="l">' +
       btn('btn-lang', 'lang', S.language + ': ' + (own(A.langs, lang) ? A.langs[lang].name : '')) +
       '</td><td class="r"><span class="small" id="app-version">v' + esc(VERSION) + '</span></td></tr></table>';
@@ -621,6 +640,114 @@
     cv = titleCover(room);
     show('<div id="scr-title">' + cv.html + '<div style="padding:0 ' + L.m + 'px">' + h +
       '<div style="height:' + Math.max(0, room - cv.h) + 'px"></div>' + foot + '</div></div>');
+  }
+
+  function statusText(pid, cid) {
+    var st = getItem(statusKey(pid, cid));
+    return st === 'done' ? S.statusSolved : (st === 'prog' ? S.statusInProgress : S.statusNew);
+  }
+
+  /* One list item for a case: the row (title after prefix, language tags,
+     status, blurb or notAvailable) and, when it is the selected row, the
+     Continue / New game bar, so both stay on the same page. A locked row is
+     dimmed, has no data-act and shows statusLocked. */
+  function caseRow(pid, cid, prefix, locked) {
+    var avail = A.available(pid, cid), here = indexOf(avail, lang) >= 0, ok = here && !locked;
+    var T = caseText(pid, cid, here ? lang : avail[0]), id = esc(pid) + '-' + esc(cid), h, more = '';
+    if (!here) more = '<div class="small">' + esc(fmt(S.notAvailable, { langs: avail.join(' ').toUpperCase() })) + '</div>';
+    else if (!locked && T.blurb) more = '<div class="small">' + esc(T.blurb) + '</div>';
+    h = '<div class="row' + (ok ? '' : ' dim') + (locked ? ' locked' : '') + '" id="case-' + id + '"' +
+      (ok ? ' data-act="case"' + attr('pack', pid) + attr('case', cid) : '') + ' style="padding:' + Math.round(rowPad() / 2) + 'px 0">' +
+      '<table class="rt"><tr><td class="tt">' + esc(prefix + T.title) + tags(avail) + '</td>' +
+      '<td class="st" style="width:' + Math.round(L.inner * 0.3) + 'px" id="case-status-' + id + '">' +
+      esc(locked ? S.statusLocked : statusText(pid, cid)) + '</td></tr></table>' + more + '</div>';
+    if (ok && titleSel && titleSel.pid === pid && titleSel.cid === cid) {
+      h += '<table class="bar" style="height:' + L.rowH + 'px"><tr><td class="l">' +
+        btn('btn-cont', 'cont', S.continueGame, '', attr('pack', pid) + attr('case', cid)) + '</td><td class="r">' +
+        btn('btn-newgame', 'newgame', titleSel.armed ? S.restartConfirm : S.newGame, titleSel.armed ? 'sel' : '', attr('pack', pid) + attr('case', cid)) +
+        '</td></tr></table>';
+    }
+    return h;
+  }
+
+  /* Episode index i of story s is playable (the engine's rule over the saved
+     status and carry record of episode i - 1). */
+  function unlocked(pid, s, i) {
+    var prev, st, cr, need, key;
+    if (i === 0) return true;
+    prev = s.episodes[i - 1];
+    st = getItem(statusKey(pid, prev));
+    need = own(A.getCase(pid, s.episodes[i]), 'carry');
+    cr = readCarry(pid, prev);
+    key = PFX + carryKey(pid, prev);
+    if (st === 'done' && need && !cr && !own(carryLogged, key)) {
+      carryLogged[key] = true;
+      log('carry ' + key + ' unreadable');
+    }
+    return A.engine.episodeUnlocked(i, st, cr, need);
+  }
+
+  /* Story menu: per story (all packs, by order) a header row, then its episodes. */
+  function storyRows() {
+    var list = [], rows = [], p, i, j, pack, s, pid, langs, here, t, cid;
+    for (p = 0; p < A.packOrder.length; p++) {
+      pack = A.packs[A.packOrder[p]];
+      for (i = 0; i < pack.stories.length; i++) list.push({ pid: pack.id, s: pack.stories[i], n: list.length });
+    }
+    list.sort(function (x, y) { return (x.s.order || 0) - (y.s.order || 0) || x.n - y.n; });
+    for (i = 0; i < list.length; i++) {
+      pid = list[i].pid;
+      s = list[i].s;
+      langs = A.storyLangs(pid, s.id);
+      if (!langs.length) continue;
+      here = indexOf(langs, lang) >= 0;
+      t = A.text(pid, here ? lang : langs[0]).stories[s.id];
+      rows.push('<div class="row storyhead' + (here ? '' : ' dim') + '" id="story-' + esc(pid) + '-' + esc(s.id) + '">' +
+        esc(t.title) + tags(langs) +
+        (here ? (t.blurb ? '<div class="small">' + esc(t.blurb) + '</div>' : '') :
+          '<div class="small">' + esc(fmt(S.notAvailable, { langs: langs.join(' ').toUpperCase() })) + '</div>') + '</div>');
+      if (!here) continue;
+      for (j = 0; j < s.episodes.length; j++) {
+        cid = s.episodes[j];
+        if (!A.available(pid, cid).length) continue;
+        rows.push(caseRow(pid, cid, (j + 1) + '. ', !unlocked(pid, s, j)));
+      }
+    }
+    return rows;
+  }
+
+  /* Cases (events = false) or Events (events = true) menu rows: the cases in
+     no story whose pack is (not) an event pack. */
+  function caseRows(events) {
+    var rows = [], p, q, pack, cs;
+    for (p = 0; p < A.packOrder.length; p++) {
+      pack = A.packs[A.packOrder[p]];
+      if ((pack.kind === 'event') !== events) continue;
+      cs = sortedCases(pack);
+      for (q = 0; q < cs.length; q++) {
+        if (A.storyOf(pack.id, cs[q].id) || !A.available(pack.id, cs[q].id).length) continue;
+        rows.push(caseRow(pack.id, cs[q].id, '', false));
+      }
+    }
+    return rows;
+  }
+
+  function renderMenu() {
+    screen = 'menu';
+    cur = null;
+    L = layout();
+    var rows, st, bar = [{ act: 'back', label: S.back, id: 'btn-back' }];
+    if (menu === 'story') {
+      listScreen('scr-story', S.storyMode, storyRows(), '', bar, S.noCases);
+    } else if (menu === 'events') {
+      rows = caseRows(true);
+      if (!rows.length) rows.push('<div class="row seen locked" id="no-events">' + esc(S.noEvents) + '</div>');
+      st = A.events && own(EVENT_TEXT, A.events.status) ? A.events.status : null;
+      if (st) rows.unshift('<div class="row small locked" id="events-status">' + esc(fmt(S[EVENT_TEXT[st]], { n: A.events.fresh })) + '</div>');
+      listScreen('scr-events', S.eventsMenu, rows, '', bar, null);
+    } else {
+      listScreen('scr-cases', S.casesMenu, caseRows(false), '', bar, S.noCases);
+    }
   }
 
   /* The title art at the largest scale whose height fits room, allowing the
@@ -786,7 +913,7 @@
      when there are several) and a sentence: the person's idle line or
      idlePerson; with nobody, the location's idle line or idleEmpty. */
   function invBox(v, tb) {
-    var p = v.people.length ? v.people[0] : null, ph = 0, plate = '', html, cls = '', i, q, chips = '';
+    var p = focusedPerson(v), ph = 0, plate = '', html, cls = '', i, q, chips = '';
     if (p) {
       ph = Math.round(L.B * 1.5);
       if (v.people.length > 1) {
@@ -806,8 +933,8 @@
 
   function renderInvestigate(v) {
     screen = 'investigate';
-    var has = v.people.length > 0, bar, hM, por = null, tb, g, top;
-    if (has && !ui.examining) por = { c: v.people[0].who, x: v.people[0].x };
+    var has = v.people.length > 0, bar, hM, por = null, tb, g, top, fp = focusedPerson(v);
+    if (fp && !ui.examining) por = { c: fp.who, x: fp.x };
     bar = buttons([
       { act: 'examine', label: S.examine, sel: ui.examining, id: 'btn-examine' },
       { act: 'talk', label: S.talk, off: !has, id: 'btn-talk' },
@@ -831,21 +958,17 @@
 
   function rowPad() { return Math.round(L.B * 0.35); }
 
-  /* Talk: the scene with the person, and in the box their name and the topic
-     rows, paginated to the box (the pager goes in the button bar). */
+  /* Talk: the scene with the focused person, and in the box their name and
+     their topic rows, paginated to the box (the pager goes in the button bar). */
   function renderTalk(v) {
     screen = 'talk';
-    var rows = [], i, j, p, t, lbl, names = [], ph = Math.round(L.B * 1.5), g, bar, pages, count, h = '';
+    var rows = [], j, p = focusedPerson(v), t, lbl, name = p ? charName(p.who) : '', ph = Math.round(L.B * 1.5), g, bar, pages, count, h = '', i;
     var backItem = [{ act: 'back', label: S.back, id: 'btn-back' }];
-    for (i = 0; i < v.people.length; i++) {
-      p = v.people[i];
-      names.push(charName(p.who));
-      for (j = 0; j < p.topics.length; j++) {
-        t = p.topics[j];
-        lbl = own(cur.T.topics, v.loc + '.' + t.id) ? cur.T.topics[v.loc + '.' + t.id] : t.id;
-        rows.push('<div class="row' + (t.seen ? ' seen' : '') + '" data-act="topic"' + attr('who', p.who) + attr('id', t.id) +
-          ' style="padding:' + Math.round(rowPad() / 3) + 'px 0">' + esc(lbl) + '</div>');
-      }
+    for (j = 0; p && j < p.topics.length; j++) {
+      t = p.topics[j];
+      lbl = own(cur.T.topics, v.loc + '.' + t.id) ? cur.T.topics[v.loc + '.' + t.id] : t.id;
+      rows.push('<div class="row' + (t.seen ? ' seen' : '') + '" data-act="topic"' + attr('who', p.who) + attr('id', t.id) +
+        ' style="padding:' + Math.round(rowPad() / 3) + 'px 0">' + esc(lbl) + '</div>');
     }
     /* the bar size depends on the pager, which depends on the box size: try with a pager first */
     bar = buttons(pagerItems(0, 2).concat(backItem));
@@ -861,9 +984,9 @@
     if (count > 1) bar = buttons(pagerItems(ui.page, count).concat(backItem));
     for (i = 0; i < pages[ui.page].length; i++) h += '<div class="mi">' + rows[pages[ui.page][i]] + '</div>';
     if (!rows.length) h = '<div class="row seen">' + esc(S.noTopics) + '</div>';
-    show('<div id="scr-talk">' + stage(g, topBar(names.join(', ')), v.bg,
-      v.people.length ? { c: v.people[0].who, x: v.people[0].x } : null,
-      '<div class="plate" id="talk-name" style="height:' + (ph - 1) + 'px">' + esc(names.join(', ')) + '</div>' + h, bar.h) +
+    show('<div id="scr-talk">' + stage(g, topBar(name), v.bg,
+      p ? { c: p.who, x: p.x } : null,
+      '<div class="plate" id="talk-name" style="height:' + (ph - 1) + 'px">' + esc(name) + '</div>' + h, bar.h) +
       bar.html + '</div>');
   }
 
@@ -968,7 +1091,8 @@
     ui.sub = 'record';
     ui.page = 0;
     ui.present = present;
-    ui.who = present && v.kind === 'investigate' && v.people.length ? v.people[0].who : null;
+    var p = present && v.kind === 'investigate' ? focusedPerson(v) : null;
+    ui.who = p ? p.who : null;
     render();
   }
 
@@ -980,7 +1104,7 @@
         if (indexOf(A.available(el.getAttribute('data-pack'), el.getAttribute('data-case')), lang) < 0) return;
         if (getItem(saveKey(el.getAttribute('data-pack'), el.getAttribute('data-case'))) !== null) {
           titleSel = { pid: el.getAttribute('data-pack'), cid: el.getAttribute('data-case'), armed: false };
-          renderTitle();
+          if (menu) renderMenu(); else renderTitle();
         } else openCase(el.getAttribute('data-pack'), el.getAttribute('data-case'), true);
         return;
       case 'cont':
@@ -988,10 +1112,21 @@
         return;
       case 'newgame':
         if (titleSel && titleSel.armed) openCase(el.getAttribute('data-pack'), el.getAttribute('data-case'), true);
-        else if (titleSel) { titleSel.armed = true; renderTitle(); }
+        else if (titleSel) {
+          titleSel.armed = true;
+          if (menu) renderMenu(); else renderTitle();
+        }
+        return;
+      case 'menu':
+        c = el.getAttribute('data-menu');
+        if (c !== 'story' && c !== 'cases' && c !== 'events') return;
+        menu = c;
+        titleSel = null;
+        ui.page = 0;
+        renderMenu();
         return;
       case 'lang':
-        back = renderTitle;
+        back = screen === 'menu' ? renderMenu : renderTitle;
         renderLanguage();
         return;
       case 'setlang':
@@ -1011,6 +1146,14 @@
     }
     if (screen === 'language') {
       if (act === 'back') (back || renderTitle)();
+      return;
+    }
+    if (screen === 'menu') {
+      if (act === 'back') renderTitle();
+      else if (act === 'pprev' || act === 'pnext') {
+        ui.page += act === 'pnext' ? 1 : -1;
+        renderMenu();
+      }
       return;
     }
     if (!cur) return;
@@ -1036,6 +1179,10 @@
         return;
       case 'examine':
         ui.examining = !ui.examining;
+        render();
+        return;
+      case 'focus':
+        focus = { loc: cur.st.loc, who: el.getAttribute('data-who') };
         render();
         return;
       case 'hot':

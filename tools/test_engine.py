@@ -54,7 +54,9 @@ LANG_KEYS = sorted(
     "examine talk present move record presentThis press prev statementOf credibility evidenceAdded "
     "nothingHere nobodyHere noTopics shoutAce shoutProtest verdictNotGuilty verdictGuilty gameOver "
     "retry toTitle caseEnd statusNew statusInProgress statusSolved notAvailable noCases savedLost "
-    "pageOf prevPage nextPage demandTitle examineHint idlePerson idleEmpty".split())
+    "pageOf prevPage nextPage demandTitle examineHint idlePerson idleEmpty "
+    "storyMode casesMenu eventsMenu statusLocked noEvents eventsOk eventsCached eventsOffline eventsOff "
+    "eventsTimeout eventsError eventsNoTools".split())
 
 # Test helpers installed in the page after the load. T.S is the current state.
 HELPERS = r"""

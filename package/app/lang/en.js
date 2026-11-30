@@ -48,6 +48,18 @@ ACEDET.addLanguage({
     demandTitle: 'Present evidence',
     examineHint: 'Tap something in the scene.',
     idlePerson: '{name} is waiting for you to say something.',
-    idleEmpty: 'Nobody here. Let\'s have a look around.'
+    idleEmpty: 'Nobody here. Let\'s have a look around.',
+    storyMode: 'Story',
+    casesMenu: 'Cases',
+    eventsMenu: 'Events',
+    statusLocked: 'Locked',
+    noEvents: 'No events yet. Turn on Wi-Fi and restart the game to look for some.',
+    eventsOk: 'Events updated: {n} new.',
+    eventsCached: 'No connection: showing saved events.',
+    eventsOffline: 'Wi-Fi off: showing saved events.',
+    eventsOff: 'Event download turned off.',
+    eventsTimeout: 'Server too slow: showing saved events.',
+    eventsError: 'Event download failed: showing saved events.',
+    eventsNoTools: 'Event download is not available on this Kindle.'
   }
 });
