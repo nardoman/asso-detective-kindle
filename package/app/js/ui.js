@@ -15,8 +15,12 @@
   var BLACK_MS = 150;      /* black frame before and after a still */
   var SCENE_W = 150, SCENE_H = 100, STILL_W = 150, STILL_H = 200, CRED_MAX = 5;
   var BOX_LINES = 3;       /* text lines the dialogue box holds at least */
-  var CROP_MAX = 0.2;      /* share of the scene width a larger scene may cut */
-  var PORTRAIT_H = 88;     /* portrait height in art pixels (bottom-aligned in the scene) */
+  /* A larger scene scale is allowed when at least 2/3 of the art width stays
+     visible (CROP_MIN_VISIBLE, tested as 3 * dW >= 2 * SCENE_W * s) and the text
+     box covers at most OVERLAP_MAX of the scene height; when the button bar
+     wraps, the box may cover up to OVERLAP_CAP before the scene top is cut. */
+  var OVERLAP_MAX = 0.15, OVERLAP_CAP = 0.30;
+  var HOT_PAD = 2;         /* art pixels added around a hotspot's tap area */
   var COVER_CROP = 0.25;   /* share of the title art height the title screen may cut */
   var lang = null;         /* current language code */
   var S = {};              /* current strings */
@@ -132,9 +136,10 @@
     if (B > 56) B = 56;
     m = Math.round(B * 0.6);
     rowH = Math.round(B * 2.2);
-    /* the scene gets what the top bar, one button row and a text box of
-       BOX_LINES lines under a name plate leave free */
-    box = Math.round(B * (1.5 + 1.3 * BOX_LINES + 0.8)) + 6 + 2 * Math.round(m / 2);
+    /* the text box holds a name plate and BOX_LINES lines (line-height 1.3,
+       rounded up so the last line is never cut), its padding and border */
+    box = Math.round(B * 1.5) + Math.ceil(B * 1.3 * BOX_LINES) + 2 * Math.round(B * 0.4) + 6 + 2 * Math.round(m / 2);
+    /* room for the scene under the top bar, above one button row and the box */
     room = dH - (2 * rowH + box) * dpr;
     s0 = largest(sc, function (x) { return SCENE_W * x <= dW && SCENE_H * x <= room; });
     if (s0 === null) {
@@ -142,8 +147,11 @@
       k = Math.max(0.1, Math.min(dW / (SCENE_W * s0), room / (SCENE_H * s0)));
       if (!smallLogged) { smallLogged = true; log('screen ' + W + 'x' + H + ' too small for scale ' + s0 + ': art is shrunk'); }
     }
-    /* a larger scale may crop up to CROP_MAX of the scene width (left and right) */
-    s = k < 1 ? s0 : largest(sc, function (x) { return x >= s0 && SCENE_W * x * (1 - CROP_MAX) <= dW && SCENE_H * x <= room; });
+    /* a larger scale crops the sides (at least 2/3 stays visible) and lets the
+       text box cover at most OVERLAP_MAX of the scene's bottom */
+    s = k < 1 ? s0 : largest(sc, function (x) {
+      return x >= s0 && 3 * dW >= 2 * SCENE_W * x && SCENE_H * x * (1 - OVERLAP_MAX) <= room;
+    });
     ss = largest(sc, function (x) { return STILL_W * x <= dW && STILL_H * x <= dH; }) || sc[0];
     ts = largest(sc, function (x) { return STILL_W * x <= dW && STILL_H * x <= 0.5 * dH; }) || sc[0];
     fit = sceneGeo(s0, k, W, dpr);
@@ -322,24 +330,16 @@
 
   function sceneGeoFor(hots) { return hots ? L.fit : L.crop; }
 
-  /* The shown scene height on a screen whose button bar is barH tall: when the
-     bar wraps, the top of the scene is cut, at most down to the portraits' top
-     (PORTRAIT_H of SCENE_H), so that the text box keeps its minimum height.
-     Examine mode and screens without barH show the scene whole. */
-  function sceneH(hots, barH) {
-    var g = sceneGeoFor(hots), h;
-    if (hots || !barH) return g.sh;
-    h = Math.floor((L.H - L.rowH - barH - L.box) * L.dpr) / L.dpr;
-    return Math.min(g.sh, Math.max(Math.ceil(g.sh * PORTRAIT_H / SCENE_H * L.dpr) / L.dpr, h));
-  }
-
   /* The scene: background, an optional portrait (bottom centre) and, in
-     examine mode, the hotspot outlines over a full-size tap catcher. Examine
-     mode uses the uncropped scale, so that every hotspot is on screen. */
-  function scene(bg, por, hots, barH) {
-    var g = sceneGeoFor(hots), sh = sceneH(hots, barH), oy = g.sh - sh;
-    var h = '<div class="scene" id="scene" style="width:' + g.sw + 'px;height:' + sh + 'px;margin-left:' + Math.floor((L.W - g.sw) / 2) + 'px">';
-    var b = bg ? art(bg, g.s, L.k) : null, p, i, r, u, spots;
+     examine mode, invisible tap areas over a full-size tap catcher. Examine
+     mode uses the uncropped scale, so that every hotspot is on screen. vh is
+     the shown height (the top is cut when it is less than the full height);
+     top, when given, places the scene absolutely (inside a stage). */
+  function scene(bg, por, hots, vh, top) {
+    var g = sceneGeoFor(hots), sh = vh === undefined || vh === null ? g.sh : Math.min(vh, g.sh), oy = g.sh - sh;
+    var h = '<div class="scene" id="scene" style="width:' + g.sw + 'px;height:' + sh + 'px;margin-left:' + Math.floor((L.W - g.sw) / 2) + 'px' +
+      (top === undefined ? '' : ';top:' + top + 'px') + '">';
+    var b = bg ? art(bg, g.s, L.k) : null, p, i, r, u, spots, rs = [], x0, y0, x1, y1, z;
     if (b) h += img(b, 'bg', -g.ox, -oy);
     if (por) {
       p = art('p_' + por.c + '_' + por.x, g.s, L.k);
@@ -349,14 +349,47 @@
       u = g.s * L.k / L.dpr;
       spots = b && b.item.spots ? b.item.spots : {};
       h += '<div class="hot0" data-act="hot0" style="width:' + g.sw + 'px;height:' + g.sh + 'px"></div>';
+      /* tap areas: the spot padded by HOT_PAD and clipped to the scene; a
+         smaller area gets a higher z-index, so it wins over a larger neighbour */
       for (i = 0; i < hots.length; i++) {
         r = hots[i].spot ? spots[hots[i].spot] : hots[i].rect;
         if (!r) continue;
-        h += '<div class="hot' + (hots[i].seen ? ' seen' : '') + '" data-act="hot"' + attr('id', hots[i].id) +
-          ' style="left:' + (r[0] * u - g.ox) + 'px;top:' + r[1] * u + 'px;width:' + Math.max(1, r[2] * u - 4) + 'px;height:' + Math.max(1, r[3] * u - 4) + 'px"></div>';
+        x0 = Math.max(0, r[0] - HOT_PAD);
+        y0 = Math.max(0, r[1] - HOT_PAD);
+        x1 = Math.min(SCENE_W, r[0] + r[2] + HOT_PAD);
+        y1 = Math.min(SCENE_H, r[1] + r[3] + HOT_PAD);
+        rs.push({ id: hots[i].id, x: x0, y: y0, w: x1 - x0, h: y1 - y0, i: i });
+      }
+      rs.sort(function (a, c) { return c.w * c.h - a.w * a.h || a.i - c.i; });
+      for (z = 0; z < rs.length; z++) {
+        r = rs[z];
+        h += '<div class="hot" data-act="hot"' + attr('id', r.id) + ' style="left:' + (r.x * u - g.ox) + 'px;top:' + r.y * u +
+          'px;width:' + r.w * u + 'px;height:' + r.h * u + 'px;z-index:' + (3 + z) + '"></div>';
       }
     }
     return h + '</div>';
+  }
+
+  /* Geometry of a stage (top bar, scene, text box over the scene's bottom) on
+     a screen whose button bar is barH tall: vh is the shown scene height, boxH
+     the text box height and tb the box content (see tboxDims). The box keeps at
+     least L.box; it covers at most OVERLAP_CAP of the scene before the scene's
+     top is cut. */
+  function stageGeo(barH, act) {
+    var avail = L.H - L.rowH - barH, sh = L.crop.sh, vh, boxH;
+    vh = Math.min(sh, Math.floor((avail - L.box + Math.ceil(OVERLAP_CAP * sh)) * L.dpr) / L.dpr);
+    if (vh < 0) vh = 0;
+    boxH = Math.max(L.box, avail - vh);
+    return { vh: vh, boxH: boxH, tb: tboxDims(boxH, act) };
+  }
+
+  /* div#stage: the top bar, the scene under it and div#boxwrap (the text box
+     with boxInner) anchored at the bottom, over the scene's bottom strip. */
+  function stage(g, top, bg, por, boxInner, barH) {
+    return '<div class="stage" id="stage" style="width:' + L.W + 'px;height:' + (L.H - barH) + 'px">' + top +
+      scene(bg, por, null, g.vh, L.rowH) +
+      '<div class="boxwrap" id="boxwrap" style="width:' + L.W + 'px;height:' + g.boxH + 'px">' +
+      mid(g.boxH, g.tb.open + boxInner + g.tb.close) + '</div></div>';
   }
 
   /* ---------- small renderers ---------- */
@@ -657,7 +690,7 @@
   /* A text block: the scene, the name plate and the (paginated) text. */
   function renderSay(v, sysKey) {
     screen = 'say';
-    var who = sysKey ? null : v.who, text, cls, plate = '', key, tb, ph, bar, hM, pg, items = [], tk;
+    var who = sysKey ? null : v.who, text, cls, plate = '', key, tb, ph, bar, g, pg, items = [], tk;
     if (sysKey) text = own(S, sysKey) ? S[sysKey] : '';
     else if (v.sys) text = own(S, v.sys) ? S[v.sys] : '';
     else text = line(v.t);
@@ -665,8 +698,8 @@
     tk = words(text);
     /* the bar has one row (marker and Next) at every supported width */
     bar = buttons([{ raw: '<span class="pg" id="say-page"></span>', text: fmt(S.pageOf, { n: 9, m: 9 }) }, { act: 'next', label: S.next, id: 'btn-next' }]);
-    hM = L.H - L.rowH - sceneH(null, bar.h) - bar.h;
-    tb = tboxDims(hM, 'next');
+    g = stageGeo(bar.h, 'next');
+    tb = g.tb;
     ph = who ? Math.round(L.B * 1.5) : 0;
     key = [lang, L.W, L.H, cur.st.scr, cur.st.pc, sysKey, v.sys].join('|');
     if (!sayPages || sayPages.key !== key) sayPages = { key: key, pages: textPages(tk, cls, tb.w, tb.h - ph), i: 0 };
@@ -678,19 +711,21 @@
     });
     items.push({ act: 'next', label: S.next, id: 'btn-next' });
     bar = buttons(items);
-    show('<div id="scr-say">' + sayTop(v) + scene(v.bg, v.por, null, bar.h) +
-      mid(hM, tb.open + plate + '<div class="' + cls + '" id="say-text" style="height:' + (tb.h - ph) + 'px">' + wordsHtml(tk, pg[0], pg[1]) + '</div>' + tb.close) +
+    show('<div id="scr-say">' + stage(g, sayTop(v), v.bg, v.por,
+      plate + '<div class="' + cls + '" id="say-text" style="height:' + (tb.h - ph) + 'px">' + wordsHtml(tk, pg[0], pg[1]) + '</div>', bar.h) +
       bar.html + '</div>');
   }
 
   function renderGain(v) {
     screen = 'gain';
-    var bar = buttons([{ act: 'next', label: S.next, id: 'btn-next' }]), hM = L.H - L.rowH - sceneH(null, bar.h) - bar.h, tb = tboxDims(hM, 'next');
-    var ic = art(cur.c.evidence[v.ev].icon, L.s), iw = ic ? ic.w + Math.round(L.B * 0.6) : 0;
+    var bar = buttons([{ act: 'next', label: S.next, id: 'btn-next' }]), g = stageGeo(bar.h, 'next'), tb = g.tb;
+    var ic = art(cur.c.evidence[v.ev].icon, L.s), iw;
+    if (ic && ic.h > tb.h) ic = art(cur.c.evidence[v.ev].icon, Math.floor(ic.sc * tb.h / ic.h));  /* the icon fits the box */
+    iw = ic ? ic.w + Math.round(L.B * 0.6) : 0;
     var html = esc(fmt(S.evidenceAdded, { name: evName(v.ev) })), f = fitFont(html, tb.w - iw, tb.h);
-    show('<div id="scr-gain">' + sayTop(v) + scene(v.bg, v.por, null, bar.h) +
-      mid(hM, tb.open + '<table class="bar"><tr><td style="width:' + iw + 'px">' + img(ic, '', null, null) + '</td>' +
-        '<td class="l" id="gain-text" style="font-size:' + f + 'px">' + html + '</td></tr></table>' + tb.close) +
+    show('<div id="scr-gain">' + stage(g, sayTop(v), v.bg, v.por,
+      '<table class="bar"><tr><td style="width:' + iw + 'px">' + img(ic, '', null, null) + '</td>' +
+        '<td class="l" id="gain-text" style="font-size:' + f + 'px">' + html + '</td></tr></table>', bar.h) +
       bar.html + '</div>');
   }
 
@@ -747,11 +782,32 @@
     }, BLACK_MS);
   }
 
+  /* The investigation box: a plate (the person's name, or one chip per person
+     when there are several) and a sentence: the person's idle line or
+     idlePerson; with nobody, the location's idle line or idleEmpty. */
+  function invBox(v, tb) {
+    var p = v.people.length ? v.people[0] : null, ph = 0, plate = '', html, cls = '', i, q, chips = '';
+    if (p) {
+      ph = Math.round(L.B * 1.5);
+      if (v.people.length > 1) {
+        for (i = 0; i < v.people.length; i++) {
+          q = v.people[i];
+          chips += '<span class="chip' + (q === p ? ' sel' : '') + '" data-act="focus"' + attr('who', q.who) + '>' + esc(charName(q.who)) + '</span>';
+        }
+        plate = '<div class="plate" id="inv-chips" style="height:' + (ph - 1) + 'px">' + chips + '</div>';
+      } else plate = '<div class="plate" id="inv-name" style="height:' + (ph - 1) + 'px">' + esc(charName(p.who)) + '</div>';
+      html = p.idle && line(p.idle) ? markup(line(p.idle)) : esc(fmt(S.idlePerson, { name: charName(p.who) }));
+    } else {
+      cls = ' class="narr"';
+      html = v.idle && line(v.idle) ? markup(line(v.idle)) : esc(S.idleEmpty);
+    }
+    return plate + '<div id="inv-text"' + cls + ' style="font-size:' + fitFont(html, tb.w, tb.h - ph) + 'px">' + html + '</div>';
+  }
+
   function renderInvestigate(v) {
     screen = 'investigate';
-    var has = v.people.length > 0, i, names = [], bar, hM, por = null, tb, html;
+    var has = v.people.length > 0, bar, hM, por = null, tb, g, top;
     if (has && !ui.examining) por = { c: v.people[0].who, x: v.people[0].x };
-    for (i = 0; i < v.people.length; i++) names.push(charName(v.people[i].who));
     bar = buttons([
       { act: 'examine', label: S.examine, sel: ui.examining, id: 'btn-examine' },
       { act: 'talk', label: S.talk, off: !has, id: 'btn-talk' },
@@ -759,20 +815,28 @@
       { act: 'move', label: S.move, id: 'btn-move' },
       { act: 'record', label: S.record, id: 'btn-record' }
     ]);
-    hM = L.H - L.rowH - sceneH(ui.examining ? v.hotspots : null, bar.h) - bar.h;
-    tb = tboxDims(hM, null);
-    html = has ? esc(names.join(', ')) : esc(S.nobodyHere);
-    show('<div id="scr-investigate">' + topBar(own(cur.T.locations, v.loc) ? cur.T.locations[v.loc] : v.loc, '', 0, 'loc-name') +
-      scene(v.bg, por, ui.examining ? v.hotspots : null, bar.h) +
-      mid(hM, tb.open + '<div id="people" style="font-size:' + fitFont(html, tb.w, tb.h) + 'px">' + html + '</div>' + tb.close) +
-      bar.html + '</div>');
+    top = topBar(own(cur.T.locations, v.loc) ? cur.T.locations[v.loc] : v.loc, '', 0, 'loc-name');
+    if (ui.examining) {
+      /* examine mode: the whole scene at the uncropped scale, the box below it */
+      hM = L.H - L.rowH - L.fit.sh - bar.h;
+      tb = tboxDims(hM, null);
+      show('<div id="scr-investigate">' + top + scene(v.bg, null, v.hotspots) +
+        mid(hM, tb.open + '<div id="inv-text" class="narr" style="font-size:' + fitFont(esc(S.examineHint), tb.w, tb.h) + 'px">' +
+          esc(S.examineHint) + '</div>' + tb.close) + bar.html + '</div>');
+      return;
+    }
+    g = stageGeo(bar.h, null);
+    show('<div id="scr-investigate">' + stage(g, top, v.bg, por, invBox(v, g.tb), bar.h) + bar.html + '</div>');
   }
 
   function rowPad() { return Math.round(L.B * 0.35); }
 
+  /* Talk: the scene with the person, and in the box their name and the topic
+     rows, paginated to the box (the pager goes in the button bar). */
   function renderTalk(v) {
     screen = 'talk';
-    var rows = [], i, j, p, t, lbl, names = [];
+    var rows = [], i, j, p, t, lbl, names = [], ph = Math.round(L.B * 1.5), g, bar, pages, count, h = '';
+    var backItem = [{ act: 'back', label: S.back, id: 'btn-back' }];
     for (i = 0; i < v.people.length; i++) {
       p = v.people[i];
       names.push(charName(p.who));
@@ -780,12 +844,27 @@
         t = p.topics[j];
         lbl = own(cur.T.topics, v.loc + '.' + t.id) ? cur.T.topics[v.loc + '.' + t.id] : t.id;
         rows.push('<div class="row' + (t.seen ? ' seen' : '') + '" data-act="topic"' + attr('who', p.who) + attr('id', t.id) +
-          ' style="padding:' + rowPad() + 'px 0">' + esc(lbl) + '</div>');
+          ' style="padding:' + Math.round(rowPad() / 3) + 'px 0">' + esc(lbl) + '</div>');
       }
     }
-    listScreen('scr-talk', names.join(', '), rows,
-      scene(v.bg, v.people.length ? { c: v.people[0].who, x: v.people[0].x } : null, null),
-      [{ act: 'back', label: S.back, id: 'btn-back' }], S.noTopics);
+    /* the bar size depends on the pager, which depends on the box size: try with a pager first */
+    bar = buttons(pagerItems(0, 2).concat(backItem));
+    g = stageGeo(bar.h, null);
+    pages = paginate(measureHeights(rows, g.tb.w), g.tb.h - ph);
+    count = pages.length;
+    if (count <= 1) {
+      bar = buttons(backItem);
+      g = stageGeo(bar.h, null);
+    }
+    if (ui.page >= count) ui.page = count - 1;
+    if (ui.page < 0) ui.page = 0;
+    if (count > 1) bar = buttons(pagerItems(ui.page, count).concat(backItem));
+    for (i = 0; i < pages[ui.page].length; i++) h += '<div class="mi">' + rows[pages[ui.page][i]] + '</div>';
+    if (!rows.length) h = '<div class="row seen">' + esc(S.noTopics) + '</div>';
+    show('<div id="scr-talk">' + stage(g, topBar(names.join(', ')), v.bg,
+      v.people.length ? { c: v.people[0].who, x: v.people[0].x } : null,
+      '<div class="plate" id="talk-name" style="height:' + (ph - 1) + 'px">' + esc(names.join(', ')) + '</div>' + h, bar.h) +
+      bar.html + '</div>');
   }
 
   function renderMove(v) {
@@ -842,22 +921,21 @@
       { act: 'cenext', label: S.next, id: 'btn-cenext' },
       { act: 'record', label: S.record, id: 'btn-record' }
     ]);
-    var hM = L.H - L.rowH - sceneH(null, bar.h) - bar.h, tb = tboxDims(hM, null), ph = Math.round(L.B * 1.5);
+    var g = stageGeo(bar.h, null), tb = g.tb, ph = Math.round(L.B * 1.5);
     var html = markup(line(v.t)), f = fitFont('<div class="stmt">' + html + '</div>', tb.w, tb.h - ph);
-    show('<div id="scr-ce">' + topBar(title, cred(v.cred), credWidth(), 'ce-title') +
-      scene('court_witness', { c: v.witness, x: v.x }, null, bar.h) +
-      mid(hM, tb.open + '<div class="plate" style="height:' + (ph - 1) + 'px">' + esc(charName(v.witness)) + '</div>' +
-        '<div class="stmt" id="ce-stmt"' + attr('id', v.stmt) + ' style="font-size:' + f + 'px">' + html + '</div>' + tb.close) +
+    show('<div id="scr-ce">' + stage(g, topBar(title, cred(v.cred), credWidth(), 'ce-title'), 'court_witness', { c: v.witness, x: v.x },
+      '<div class="plate" style="height:' + (ph - 1) + 'px">' + esc(charName(v.witness)) + '</div>' +
+        '<div class="stmt" id="ce-stmt"' + attr('id', v.stmt) + ' style="font-size:' + f + 'px">' + html + '</div>', bar.h) +
       bar.html + '</div>');
   }
 
   function renderDemand(v) {
     screen = 'demand';
     var bar = buttons([{ act: 'present', label: S.present, id: 'btn-present' }, { act: 'record', label: S.record, id: 'btn-record' }]);
-    var hM = L.H - L.rowH - sceneH(null, bar.h) - bar.h, tb = tboxDims(hM, null);
+    var g = stageGeo(bar.h, null), tb = g.tb;
     var html = markup(own(cur.T.demands, v.prompt) ? cur.T.demands[v.prompt] : ''), f = fitFont('<div class="stmt">' + html + '</div>', tb.w, tb.h);
-    show('<div id="scr-demand">' + topBar(S.demandTitle, cred(v.cred), credWidth()) + scene(v.bg, v.por, null, bar.h) +
-      mid(hM, tb.open + '<div class="stmt" id="demand-text" style="font-size:' + f + 'px">' + html + '</div>' + tb.close) +
+    show('<div id="scr-demand">' + stage(g, topBar(S.demandTitle, cred(v.cred), credWidth()), v.bg, v.por,
+      '<div class="stmt" id="demand-text" style="font-size:' + f + 'px">' + html + '</div>', bar.h) +
       bar.html + '</div>');
   }
 

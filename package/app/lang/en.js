@@ -45,6 +45,9 @@ ACEDET.addLanguage({
     pageOf: '{n}/{m}',
     prevPage: '< Prev',
     nextPage: 'Next >',
-    demandTitle: 'Present evidence'
+    demandTitle: 'Present evidence',
+    examineHint: 'Tap something in the scene.',
+    idlePerson: '{name} is waiting for you to say something.',
+    idleEmpty: 'Nobody here. Let\'s have a look around.'
   }
 });

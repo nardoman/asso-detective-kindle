@@ -45,6 +45,9 @@ ACEDET.addLanguage({
     pageOf: '{n}/{m}',
     prevPage: '< Prec.',
     nextPage: 'Succ. >',
-    demandTitle: 'Mostra una prova'
+    demandTitle: 'Mostra una prova',
+    examineHint: 'Tocca qualcosa nella scena.',
+    idlePerson: '{name} aspetta che tu dica qualcosa.',
+    idleEmpty: 'Qui non c\'è nessuno. Diamo un\'occhiata in giro.'
   }
 });
